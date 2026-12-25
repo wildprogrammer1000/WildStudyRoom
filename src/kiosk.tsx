@@ -12,6 +12,7 @@ import {
   Coffee,
   Heart,
   MessageCircle,
+  MessageCircleQuestion,
   Pencil,
   ReceiptText,
   Trophy,
@@ -28,15 +29,18 @@ import { Pixel } from "./art";
 import { countdown, duration, elapsedClock, pad, timeText } from "./time";
 import { History, Modal, Ticket, playTicketFeed } from "./receipts";
 import { request, useRoom } from "./use-room";
+import { NoticeBar, Support } from "./support";
 import { GuestProfile } from "./devices";
 import { SeatMenu, Inbox } from "./seat-actions";
 import { SeatExtension } from "./seat-extension";
 import { StatusEditor } from "./status-editor";
 
-type Popup = "ranking" | "history" | "guest" | "leave" | "inbox" | "status" | "extend" | Receipt;
+type Popup = "support" | "ranking" | "history" | "guest" | "leave" | "inbox" | "status" | "extend" | Receipt;
 export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const {
     room,
+    notices,
+    inquiryRevision,
     seats: occupants,
     todayUsers,
     now,
@@ -188,12 +192,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         onHome={home}
         offline={offline}
         refresh={refresh}
+        announcement={<NoticeBar notices={notices} />}
         navigation={
           <>
-            <button className="nav-item" aria-haspopup="dialog" onClick={() => setPopup("ranking")} disabled={!room}>
-              <Trophy aria-hidden="true" />랭킹
-            </button>
-            <WhiteNoiseButton />
             <Link
               prefetch={false}
               href="/pomodoro"
@@ -204,21 +205,28 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
               <Pixel name="tomato" />
               <span>뽀모도로</span>
             </Link>
+            <WhiteNoiseButton />
             {(active || first) && (
               <button className="nav-item" onClick={() => setPopup("history")} disabled={!room}>
                 <ReceiptText />이용내역
               </button>
             )}
+            <button className="nav-item" aria-haspopup="dialog" onClick={() => setPopup("ranking")} disabled={!room}>
+              <Trophy aria-hidden="true" />랭킹
+            </button>
+            <button className="nav-item" onClick={() => setPopup("support")} disabled={!room} aria-haspopup="dialog">
+              <MessageCircleQuestion />문의하기
+            </button>
             <button
               className="guest"
-              aria-label="게스트 정보"
+              aria-label="사용자 정보"
               disabled={!room}
               onClick={() => setPopup("guest")}
             >
               <span className="avatar">
                 <Pixel name="cat" />
               </span>
-              <span title={room?.nickname}>{room?.nickname ?? `게스트 ${room?.guest ?? "····"}`}</span>
+              <span title={room?.nickname}>{room?.nickname ?? `사용자 ${room?.guest ?? "····"}`}</span>
               <ChevronDown size={15} />
             </button>
           </>
@@ -352,6 +360,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
           {message}
         </div>
       )}
+      {popup === "support" && <Support close={close} revision={inquiryRevision} />}
       {popup === "ranking" && <RankingDialog close={close} />}
       {popup === "history" && <History now={now} active={active} close={close} />}
       {popup === "guest" && room && (

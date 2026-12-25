@@ -111,7 +111,7 @@ export function RankingDialog({ close }: { close: () => void }) {
                   <span className="rank-place">
                     {rank <= 3 ? <span role="img" aria-label={`${rank}위`}>{["🥇", "🥈", "🥉"][rank - 1]}</span> : `${rank}위`}
                   </span>
-                  <span className="rank-name" title={nickname}>{nickname ?? `게스트 ${guest}`}</span>
+                  <span className="rank-name" title={nickname}>{nickname ?? `사용자 ${guest}`}</span>
                   {mine && <small>나</small>}
                   <strong>{clock(seconds)}</strong>
                 </li>

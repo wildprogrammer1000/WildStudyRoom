@@ -307,7 +307,7 @@ export function History({
       <p className="footnote">
         다른 기기에서도 기록을 이어 보려면
         <br />
-        게스트 메뉴에서 기기를 연결하거나 복구 QR을 저장하세요.
+        사용자 정보에서 기기를 연결하거나 복구 QR을 저장하세요.
       </p>
     </Modal>
   );

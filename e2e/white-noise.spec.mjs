@@ -31,6 +31,7 @@ test("rain follows the student to the timer, resumes on reload and respects a sa
   const open = page.getByRole("button", { name: /^백색소음/ });
   const dialog = page.getByRole("dialog", { name: "백색소음" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await open.click();
   const list = dialog.getByRole("group", { name: "빗소리 선택" });
   await expect(list.getByRole("button")).toHaveCount(3);
@@ -72,16 +73,19 @@ test("rain follows the student to the timer, resumes on reload and respects a sa
   await slider.press("ArrowLeft");
   expect(await page.evaluate(() => window.rain.level.gain.value)).toBeCloseTo(0.59);
   await page.keyboard.press("Escape");
-  await expect(open).toBeFocused();
+  await expect(page.getByRole("button", { name: "메뉴 열기" })).toBeFocused();
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await expect(open).toHaveAccessibleName(/빗소리 3 재생 중/);
   await page.getByRole("link", { name: "뽀모도로 타이머" }).click();
   await expect(page).toHaveURL(/\/pomodoro$/);
   await expect.poll(state).toBe("running");
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await open.click();
   await list.getByRole("button", { name: "빗소리 3 일시정지" }).click();
   await expect.poll(state).toBe("suspended");
   await list.getByRole("button", { name: "빗소리 3 재생" }).click();
   await dialog.getByRole("button", { name: "닫기" }).click();
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await page.getByRole("link", { name: "스터디카페로" }).click();
   await expect(page.locator(".enter")).toBeEnabled();
   await expect.poll(state).toBe("running");
@@ -90,6 +94,7 @@ test("rain follows the student to the timer, resumes on reload and respects a sa
   await expect.poll(clock).toBeGreaterThan(before + 0.35);
   const beforeReload = await clock();
   await page.reload();
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await expect(open).toHaveAccessibleName(/빗소리 3 재생 중/);
   expect(await state()).toBe("running");
   const offset = await page.evaluate(() => window.startOffset);
@@ -105,6 +110,7 @@ test("rain follows the student to the timer, resumes on reload and respects a sa
   expect(paused.position).toBeGreaterThanOrEqual(offset);
   const count = downloads.length;
   await page.reload();
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await open.click();
   await expect(list.locator(".selected")).toHaveAccessibleName("빗소리 3 재생");
   expect(downloads).toHaveLength(count);

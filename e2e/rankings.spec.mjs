@@ -10,7 +10,8 @@ test("all guests are automatically ranked and the dialog has no participation sw
   const standings = async () => (await request.get("/api/rankings")).json();
   const before = await standings();
   const headers = { Origin: baseURL };
-  await expect(open).toBeEnabled();
+  const menu = page.getByRole("button", { name: "메뉴 열기" });
+  await expect(menu).toBeVisible();
   const entered = await page.request.post("/api/room", { headers, data: { seat: 15, minutes: 60 } });
   expect(entered.ok()).toBe(true);
   const { active, guest } = await entered.json();
@@ -21,6 +22,7 @@ test("all guests are automatically ranked and the dialog has no participation sw
     expect(observer.entries).toContainEqual({
       rank: expect.any(Number), guest, mine: false, seconds: expect.any(Number),
     });
+    await menu.click();
     await open.click();
     await expect(dialog.getByRole("button", { name: "주간" })).toHaveAttribute("aria-pressed", "true");
     await expect(dialog).toContainText("TOP 20");
@@ -33,6 +35,7 @@ test("all guests are automatically ranked and the dialog has no participation sw
     await dialog.getByRole("button", { name: "일간" }).click();
     await expect(dialog).toContainText("TOP 10");
     await expect(dialog.getByRole("img", { name: "1위" }).first()).toBeVisible();
+    await expect(dialog.locator(".rank-mine")).toContainText(`사용자 ${guest}`);
     await expect(dialog.locator(".rank-mine")).toContainText("나");
     await dialog.getByRole("button", { name: "월간" }).click();
     await expect(dialog).toContainText("TOP 30");
@@ -96,6 +99,7 @@ test("the closing timer follows the selected period and refreshes at KST midnigh
     } });
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await page.getByRole("button", { name: "랭킹" }).click();
   const dialog = page.getByRole("dialog", { name: "공부 랭킹" });
   const timer = dialog.getByRole("timer");

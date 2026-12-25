@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { AppWindow, Check, Copy, ExternalLink, LayoutGrid, Timer, UsersRound, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -9,6 +10,7 @@ import { SEAT_BOARD } from "../lib/streamer";
 import { RoomLayout, SeatMap } from "./room-layout";
 import { useBroadcastTimer, type BroadcastTimer } from "./use-broadcast-timer";
 import { useRoom } from "./use-room";
+import { NoticeBar } from "./support";
 import { BroadcastFrame } from "./fullscreen";
 import { Pixel } from "./art";
 import { Modal } from "./receipts";
@@ -102,7 +104,7 @@ function SourceTools({
         <Timer />
         뽀모도로 팝업
       </button>
-      {open && (
+      {open && createPortal(
         <Modal label={title} kind="source-tools" close={() => setOpen(null)}>
           <h2>
             {timer ? <Timer /> : <Pixel name="seat" />}
@@ -151,7 +153,7 @@ function SourceTools({
                   : "송출 주소를 준비하고 있어요…")}
             </p>
           )}
-        </Modal>
+        </Modal>, document.body
       )}
     </>
   );
@@ -217,7 +219,7 @@ function LivePanel({ live }: { live: BroadcastTimer }) {
 }
 
 export default function Streamer({ board, initial }: { board: boolean; initial: SeatSnapshot }) {
-  const { seats: occupants, todayUsers, now, offline, refresh } = useRoom(true, initial);
+  const { seats: occupants, todayUsers, now, offline, refresh, notices } = useRoom(true, initial);
   const live = useBroadcastTimer(board ? "off" : "panel");
   const params = useSearchParams();
   const [hideStatus, setHideStatus] = useState(params.get("status") === "off");
@@ -237,6 +239,7 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
   return (
     <RoomLayout
       streamer
+      announcement={<NoticeBar notices={notices} />}
       offline={offline}
       refresh={refresh}
       navigation={

@@ -10,27 +10,30 @@ const random = () => randomBytes(32).toString("base64url");
 const digest = (secret: string) => createHash("sha256").update(secret).digest("hex");
 const lookups = new WeakMap<DatabaseSync, StatementSync>();
 
+export function ensureDevices(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS device_grants (
+      owner TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('link', 'recovery')),
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      PRIMARY KEY (owner, kind)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS device_grant_expiry ON device_grants(expires_at);
+    CREATE TABLE IF NOT EXISTS linked_devices (
+      cookie_hash TEXT PRIMARY KEY,
+      owner TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS linked_device_expiry ON linked_devices(expires_at);
+  `);
+}
+
 // Keep existing receipt owners unchanged. Every new device gets an independent
 // HttpOnly cookie; neither the cookie nor the one-use QR secret is stored here.
 export function resolveGuest(db: DatabaseSync, guest: Guest): Guest {
   let lookup = lookups.get(db);
   if (!lookup) {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS device_grants (
-        owner TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK (kind IN ('link', 'recovery')),
-        token_hash TEXT NOT NULL UNIQUE,
-        expires_at INTEGER NOT NULL,
-        PRIMARY KEY (owner, kind)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS device_grant_expiry ON device_grants(expires_at);
-      CREATE TABLE IF NOT EXISTS linked_devices (
-        cookie_hash TEXT PRIMARY KEY,
-        owner TEXT NOT NULL,
-        expires_at INTEGER NOT NULL
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS linked_device_expiry ON linked_devices(expires_at);
-    `);
     lookup = db.prepare("SELECT owner FROM linked_devices WHERE cookie_hash = ? AND expires_at > ?");
     lookups.set(db, lookup);
   }
@@ -101,7 +104,7 @@ export async function deviceApi(
     }
     if (guest.key === owner) {
       db.exec("ROLLBACK");
-      return fail(409, "이미 같은 게스트로 연결되어 있어요. 다른 기기에서 열어 주세요.");
+      return fail(409, "이미 같은 사용자로 연결되어 있어요. 다른 기기에서 열어 주세요.");
     }
     if (db.prepare("SELECT 1 FROM receipts WHERE guest_key = ? LIMIT 1").get(guest.key)) {
       db.exec("ROLLBACK");
@@ -111,6 +114,11 @@ export async function deviceApi(
       db.exec("ROLLBACK");
       return fail(409, "이 브라우저에 설정한 닉네임이 있어요. 다른 브라우저에서 열어 주세요.");
     }
+    if (db.prepare("SELECT 1 FROM inquiries WHERE guest_key=? LIMIT 1").get(guest.key)) {
+      db.exec("ROLLBACK");
+      return fail(409, "이 브라우저에 문의 내역이 있어요. 다른 브라우저에서 열어 주세요.");
+    }
+    db.prepare("DELETE FROM users WHERE guest_key=?").run(guest.key);
     db.prepare("INSERT INTO linked_devices(cookie_hash, owner, expires_at) VALUES (?, ?, ?)").run(
       digest(cookie),
       owner,

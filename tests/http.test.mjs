@@ -61,7 +61,7 @@ test("HTTP: nickname checks and saves apply the same rules and require a guest",
     assert.equal((await call(null, "POST", valid, path)).status, 401);
     assert.equal((await call(cookie, "POST", valid, path, { origin: "https://other.example" })).status, 403);
     for (const nickname of [null, 12, "", "A", "123456789012한", "공 백", "공부!", "123", "공부😀",
-      "공\u200b부", "_앞", "뒤_", "중__간", "AdMiN", "운영자", "게스트1234"]) {
+      "공\u200b부", "_앞", "뒤_", "중__간", "AdMiN", "운영자", "게스트1234", "사용자", "사용자1234"]) {
       assert.equal((await call(cookie, "POST", { nickname }, path)).status, 400, String(nickname));
     }
     assert.equal((await call(cookie, "POST", valid, path)).status, 200);

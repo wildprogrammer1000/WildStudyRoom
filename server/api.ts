@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { CAPACITY, DURATIONS } from "../lib/room.ts";
 import { nicknameError } from "../lib/nickname.ts";
 import { deviceApi, resolveGuest } from "./devices.ts";
+import { managementApi } from "./management.ts";
 import { guestNumber } from "./guest.ts";
 import { roomSnapshot, type RoomEvents } from "./events.ts";
 import type { Change, Guest, Store } from "./store.ts";
@@ -30,9 +31,11 @@ export function identify(
     .map((v) => v.trim())
     .find((v) => v.startsWith(name + "="))
     ?.slice(name.length + 1);
+  let fresh = false;
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     if (!res || req.method !== "GET") return null;
     token = randomBytes(32).toString("base64url");
+    fresh = true;
     res.setHeader(
       "Set-Cookie",
       `${name}=${token}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
@@ -41,15 +44,16 @@ export function identify(
   // Only the digest is stored. The four-digit label can collide and is
   // never accepted for access to receipts.
   const key = createHash("sha256").update(token).digest("hex");
+  if (fresh && req.url?.split("?")[0] === "/api/room") store.management.register(key, Date.now());
   return resolveGuest(store.db, { key, number: guestNumber(key) });
 }
 
-export async function readBody(req: IncomingMessage) {
+export async function readBody(req: IncomingMessage, limit = 1024) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 1024) return null;
+    if (size > limit) return null;
     chunks.push(chunk);
   }
   const data: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -108,6 +112,7 @@ export async function api(
   const fail = (status: number, error: string) => json(res, status, { error });
   const { pathname } = url;
   const reading = req.method === "GET";
+  const management = pathname.startsWith("/api/admin/") || pathname === "/api/inquiries";
   const devices = pathname.startsWith("/api/devices/");
   const cheers = pathname === "/api/cheers";
   const status = pathname === "/api/status";
@@ -116,7 +121,7 @@ export async function api(
   const timer = pathname === "/api/timer";
   const room = pathname === "/api/room";
   const readOnly = ["/api/history", "/api/rankings", "/api/seats", "/api/version"].includes(pathname);
-  if (!timer && !room && !devices && !cheers && !status && !nickname && !verification && !readOnly) {
+  if (!management && !timer && !room && !devices && !cheers && !status && !nickname && !verification && !readOnly) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
   const methods = timer
@@ -126,12 +131,15 @@ export async function api(
       : devices || cheers || status || nickname
         ? ["POST"]
         : ["GET"];
-  if (!methods.includes(req.method ?? "")) {
+  if (!management && !methods.includes(req.method ?? "")) {
     res.setHeader("Allow", methods.join(", "));
     return fail(405, "지원하지 않는 요청 방식이에요.");
   }
   if (pathname === "/api/version") return json(res, 200, { version: store.currentBuild() });
-  if (pathname === "/api/seats") return json(res, 200, roomSnapshot(store));
+  if (pathname === "/api/seats") {
+    const notices = store.management.notices();
+    return json(res, 200, { ...roomSnapshot(store), ...(notices.length && { notices }) });
+  }
   if (verification) {
     // A receipt's full random UUID is the read-only share link. Never use the
     // eight-character display number or a public occupancy marker for lookup.
@@ -148,9 +156,10 @@ export async function api(
     if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
       return fail(415, "잘못된 요청 형식이에요.");
     }
-    if (Number(req.headers["content-length"]) > 1024) return fail(413, "요청이 너무 길어요.");
+    if (Number(req.headers["content-length"]) > (management ? 16384 : 1024)) return fail(413, "요청이 너무 길어요.");
   }
 
+  if (management) return managementApi(req, res, url, store, events, publicOrigin);
   if (timer) {
     const source = url.searchParams.get("source");
     if (reading) {
@@ -172,7 +181,7 @@ export async function api(
 
   const secure = publicOrigin?.startsWith("https:") ?? false;
   const guest = identify(req, store, secure, res);
-  if (!guest) return fail(401, "게스트 쿠키가 필요해요. 쿠키를 허용하고 새로고침해 주세요.");
+  if (!guest) return fail(401, "사용자 쿠키가 필요해요. 쿠키를 허용하고 새로고침해 주세요.");
   if (devices) return await deviceApi(req, res, url, store.db, guest, secure);
   if (pathname === "/api/rankings") {
     const period = url.searchParams.get("period") ?? "weekly";
@@ -200,6 +209,7 @@ export async function api(
       : store.profiles.save(guest.key, name);
     if (!accepted) return fail(409, "이미 사용 중인 닉네임이에요.");
     if (checking) return json(res, 200, { available: true });
+    store.management.register(guest.key, now);
     events.notifyGuest(guest.key, "profile");
     return json(res, 200, store.room(guest, now));
   }
@@ -226,6 +236,7 @@ export async function api(
   }
   const result = store.room(guest, now, change);
   if ("error" in result) return fail(result.status ?? 409, result.error);
+  store.management.register(guest.key, now);
   json(res, 200, result);
   events.notify(now, guest.key);
 }

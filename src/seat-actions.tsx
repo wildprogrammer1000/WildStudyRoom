@@ -55,7 +55,7 @@ function ComposeCheer({ target, done }: ActionProps) {
           </button>
         ))}
       </div>
-      <p>상대방만 볼 수 있어요. 공부 중이면 내 좌석 번호가, 아니면 게스트로 표시돼요.</p>
+      <p>상대방만 볼 수 있어요. 공부 중이면 내 좌석 번호가, 아니면 사용자로 표시돼요.</p>
       {error && (
         <p className="required" role="alert">
           {error}
@@ -143,7 +143,7 @@ export function Inbox({ cheers, close }: { cheers: Cheer[]; close: () => void })
         {cheers.map((item) => (
           <article key={item.id}>
             <div>
-              <strong>{item.fromSeat ? pad(item.fromSeat) + "번 좌석" : "게스트"}</strong>
+              <strong>{item.fromSeat ? pad(item.fromSeat) + "번 좌석" : "사용자"}</strong>
               <time>{timeText(item.sentAt)}</time>
             </div>
             <p dir="auto">{item.message}</p>

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { PersonalNotices } from "../../src/support";
+import { Navigation } from "../../src/navigation";
 import { WhiteNoiseButton } from "../../src/white-noise";
 import { Brand } from "../../src/brand";
 import { ArrowLeft } from "lucide-react";
@@ -14,15 +16,16 @@ export default function PomodoroPage() {
       <header>
         <div className="wrap top">
           <Brand />
-          <nav>
+          <Navigation>
             <WhiteNoiseButton />
             <Link href="/" prefetch={false} className="nav-item">
               <ArrowLeft />
               스터디카페로
             </Link>
-          </nav>
+          </Navigation>
         </div>
       </header>
+      <PersonalNotices />
       <main className="wrap">
         <div className="pom-heading">
           <h2>

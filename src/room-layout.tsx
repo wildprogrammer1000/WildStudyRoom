@@ -1,3 +1,4 @@
+import { Navigation } from "./navigation";
 import { Brand } from "./brand";
 import type { ReactNode } from "react";
 import { Check, DoorOpen, UsersRound } from "lucide-react";
@@ -23,11 +24,11 @@ export function Digits({ text }: { text: string }) {
 export function Attendance({ todayUsers, current }: { todayUsers?: number; current?: number }) {
   return (
     <div className="attendance" role="group" aria-label="이용자 현황">
-      <span title="오늘 0시부터 이용한 게스트 수 (한국 시간, 중복 제외)">
+      <span title="오늘 0시부터 이용한 사용자 수 (한국 시간, 중복 제외)">
         <UsersRound aria-hidden="true" />
         오늘 이용자 <strong>{todayUsers?.toLocaleString("ko-KR") ?? "–"}명</strong>
       </span>
-      <span title="현재 입실 중인 게스트 수">
+      <span title="현재 입실 중인 사용자 수">
         <i aria-hidden="true" />
         현재 이용자 <strong>{current ?? "–"}명</strong>
       </span>
@@ -165,6 +166,7 @@ export function RoomLayout({
   streamer = false,
   onHome,
   navigation,
+  announcement,
   children,
   offline,
   refresh,
@@ -172,6 +174,7 @@ export function RoomLayout({
   streamer?: boolean;
   onHome?: () => void;
   navigation: ReactNode;
+  announcement?: ReactNode;
   children: ReactNode;
   offline: boolean;
   refresh: () => void;
@@ -181,9 +184,10 @@ export function RoomLayout({
       <header>
         <div className="wrap top">
           <Brand onHome={onHome} />
-          <nav>{navigation}</nav>
+          <Navigation>{navigation}</Navigation>
         </div>
       </header>
+      {announcement}
       <main className="wrap">
         {offline && (
           <div className="offline" role="alert">

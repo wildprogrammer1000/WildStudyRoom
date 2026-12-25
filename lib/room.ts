@@ -1,3 +1,5 @@
+import type { Notice } from "./management.ts";
+
 export const CAPACITY = 24;
 export const VIP_SEATS = [1, 2, 3];
 export const DURATIONS = [30, 60, 90, 120, 180, 240] as const;
@@ -45,7 +47,7 @@ export type SeatInfo = {
   status?: string;
 };
 
-export type SeatSnapshot = { now: number; seats?: SeatInfo[]; todayUsers?: number };
+export type SeatSnapshot = { now: number; seats?: SeatInfo[]; todayUsers?: number; notices?: Notice[] };
 
 export type Cheer = {
   id: string;
@@ -56,13 +58,15 @@ export type Cheer = {
 
 export type RoomEvent =
   | { type: "room"; now: number; seats: SeatInfo[]; todayUsers: number; self?: true }
-  | { type: "cheer" | "profile" };
+  | { type: "notices"; now: number; notices: Notice[] }
+  | { type: "cheer" | "profile" | "inquiry" };
 
 export type RoomState = {
   now: number;
   /** Four-digit display number only. Not an identifier or session credential. */
   guest: string;
   nickname?: string;
+  notices?: Notice[];
   todayUsers: number;
   occupied: number[];
   seats: SeatInfo[];

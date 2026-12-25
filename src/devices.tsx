@@ -101,7 +101,7 @@ function PrivateCode({ kind, back }: { kind: Kind; back: () => void }) {
     <div className="device-code">
       <button className="device-back" onClick={back} disabled={busy}>
         <ArrowLeft size={16} />
-        게스트 정보
+        사용자 정보
       </button>
       <h2>{recovery ? "개인 복구 QR" : "다른 기기 연결"}</h2>
       <p className="device-warning">
@@ -277,7 +277,7 @@ export function GuestProfile({
   const [kind, setKind] = useState<Kind | "nickname">();
   const back = () => setKind(undefined);
   return (
-    <Modal label="게스트 정보" kind="guest-profile" close={close}>
+    <Modal label="사용자 정보" kind="guest-profile" close={close}>
       {kind === "nickname" ? (
         <NicknameEditor current={nickname} save={saveNickname} back={back} />
       ) : kind ? (
@@ -286,7 +286,7 @@ export function GuestProfile({
         <>
           <h2>
             <Pixel name="cat" />
-            <span>{nickname ?? `게스트 ${guest}`}</span>
+            <span>{nickname ?? `사용자 ${guest}`}</span>
           </h2>
           <p>브라우저 쿠키를 지우기 전에 복구 QR을 저장해 두세요. 닉네임만으로는 기록을 복구할 수 없어요.</p>
           <div className="device-options">

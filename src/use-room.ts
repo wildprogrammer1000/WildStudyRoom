@@ -13,6 +13,14 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
 }
 
 export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
+  const [notices, setNotices] = useState(initial?.notices);
+  const [inquiryRevision, setInquiryRevision] = useState(0);
+  const noticeTime = useRef(initial?.now ?? 0);
+  const updateNotices = useCallback(({ now, notices }: SeatSnapshot) => {
+    if (now < noticeTime.current) return;
+    noticeTime.current = now;
+    setNotices(notices);
+  }, []);
   const [room, setRoom] = useState<RoomState>();
   const [snapshot, setSnapshot] = useState<SeatSnapshot | undefined>(initial);
   const [now, setNow] = useState(initial?.now ?? 0);
@@ -36,10 +44,11 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
 
   const sync = useCallback(
     (state: RoomState) => {
+      updateNotices(state);
       setRoom(state);
       updateMap(state);
     },
-    [updateMap],
+    [updateMap, updateNotices],
   );
 
   const refresh = useCallback(async () => {
@@ -51,8 +60,11 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
       do {
         pending.current = false;
         try {
-          if (publicOnly) updateMap(await request<SeatSnapshot>("/api/seats"));
-          else {
+          if (publicOnly) {
+            const snapshot = await request<SeatSnapshot>("/api/seats");
+            updateNotices(snapshot);
+            updateMap(snapshot);
+          } else {
             const state = await request<RoomState>("/api/room");
             if (!writing.current && !pending.current) sync(state);
           }
@@ -65,7 +77,7 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
       inFlight.current = null;
     });
     return inFlight.current;
-  }, [publicOnly, sync, updateMap]);
+  }, [publicOnly, sync, updateMap, updateNotices]);
 
   useEffect(() => {
     let stopped = false;
@@ -82,9 +94,13 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
       socket.onmessage = ({ data }) => {
         const event: RoomEvent = JSON.parse(data);
         attempts = 0;
+        if (event.type === "notices") return updateNotices(event);
+        if (event.type === "inquiry") return setInquiryRevision((n) => n + 1);
         if (event.type === "room") updateMap(event);
+        // Catch up on replies that may have arrived while the private socket was offline.
+        if (initial && !publicOnly) setInquiryRevision((n) => n + 1);
         // Private receipt and inbox details never travel in a broadcast.
-        if (!publicOnly && (initial || event.type !== "room" || event.self)) void refresh();
+        if (initial || (!publicOnly && (event.type !== "room" || event.self))) void refresh();
         initial = false;
       };
       socket.onclose = () => {
@@ -115,7 +131,7 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [refresh, publicOnly, updateMap]);
+  }, [refresh, publicOnly, updateMap, updateNotices]);
 
   const expires = room?.active?.endsAt;
   useEffect(() => {
@@ -147,6 +163,8 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
   }
   return {
     room,
+    notices,
+    inquiryRevision,
     seats: snapshot?.seats,
     todayUsers: snapshot?.todayUsers,
     now,

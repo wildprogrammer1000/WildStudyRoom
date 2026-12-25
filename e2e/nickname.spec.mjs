@@ -5,13 +5,15 @@ test("nickname checks reset on edit, handle a lost race and sync to another tab"
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
-  const guest = page.getByRole("button", { name: "게스트 정보" });
-  await expect(guest).toContainText(/게스트 \d{4}/);
+  const menu = page.getByRole("button", { name: "메뉴 열기" });
+  await menu.click();
+  const guest = page.getByRole("button", { name: "사용자 정보" });
+  await expect(guest).toContainText(/사용자 \d{4}/);
   const otherTab = await context.newPage();
   await otherTab.goto("/");
-  await expect(otherTab.locator(".guest")).toContainText(/게스트 \d{4}/);
+  await expect(otherTab.locator(".guest")).toContainText(/사용자 \d{4}/);
   await guest.click();
-  const dialog = page.getByRole("dialog", { name: "게스트 정보" });
+  const dialog = page.getByRole("dialog", { name: "사용자 정보" });
   const edit = dialog.getByRole("button", { name: "닉네임 변경" });
   await edit.click();
   const field = dialog.getByRole("textbox", { name: "새 닉네임" });
@@ -50,6 +52,7 @@ test("nickname checks reset on edit, handle a lost race and sync to another tab"
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(dialog.getByRole("heading")).toHaveText(name);
   await page.reload();
+  await menu.click();
   await guest.click();
   await expect(dialog.getByRole("heading")).toHaveText(name);
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();

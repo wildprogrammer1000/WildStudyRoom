@@ -240,6 +240,7 @@ test("device QR and saved backup QR open the same guest once, without silent log
   await checkIn(page, 5);
   await page.getByRole("button", { name: "확인", exact: true }).click();
   for (const recovery of [false, true]) {
+    await page.getByRole("button", { name: "메뉴 열기" }).click();
     await page.locator(".guest").click();
     await page.getByText(recovery ? "복구 QR 만들기" : "다른 기기 연결").click();
     await page.getByText(recovery ? "복구 QR 발급" : "연결 QR 발급").click();

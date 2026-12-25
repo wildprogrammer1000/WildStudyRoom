@@ -3,6 +3,7 @@ import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { DAY_MS, startOfKoreanDay } from "../lib/kst.ts";
 import type { TimerSnapshot } from "../lib/pomodoro.ts";
+import type { Notice } from "../lib/management.ts";
 import type { RoomEvent } from "../lib/room.ts";
 import type { Store } from "./store.ts";
 
@@ -70,10 +71,17 @@ export function roomEvents(store: Store) {
     scheduleUpdate(now);
   }
 
-  function notifyGuest(recipient: string, type: "cheer" | "profile") {
+  function notifyGuest(recipient: string, type: "cheer" | "profile" | "inquiry") {
     const event: RoomEvent = { type };
     for (const [client, state] of clients) {
       if (state.guestKey === recipient) send(client, JSON.stringify(event));
+    }
+  }
+
+  function announce(notices: Notice[]) {
+    const payload = JSON.stringify({ type: "notices", now: Date.now(), notices });
+    for (const [client, state] of clients) {
+      if (!state.timer) send(client, payload);
     }
   }
 
@@ -120,7 +128,7 @@ export function roomEvents(store: Store) {
     sockets.close();
   }
 
-  return { upgrade, notify, notifyGuest, timer, close };
+  return { upgrade, notify, notifyGuest, announce, timer, close };
 }
 
 export type RoomEvents = ReturnType<typeof roomEvents>;

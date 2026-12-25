@@ -43,6 +43,7 @@ test("the personal page works before check-in, persists, and never exposes strea
   await page.goto("/");
   await expect(page.locator(".enter")).toBeEnabled();
   const link = page.getByRole("link", { name: "뽀모도로 타이머" });
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await link.click();
   await expect(page).toHaveURL(/\/pomodoro$/);
   await expect(page.locator('a[href^="/live"], .desk, .pom-switch')).toHaveCount(0);
@@ -152,6 +153,7 @@ test("transparent broadcast preview, popup and OBS link agree without exposing s
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 375, height: 720 });
   await page.goto("/live?status=off");
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await page.getByRole("button", { name: "뽀모도로 팝업", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "뽀모도로 팝업" });
   await expect(dialog.getByRole("timer")).toHaveText("25:00");
@@ -208,11 +210,13 @@ test("chroma keys follow the preview and OBS URL, and changing color keeps the t
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/live");
   const launch = page.getByRole("button", { name: "뽀모도로 팝업", exact: true });
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await launch.click();
   const preview = page.locator(".source-preview");
   await page.getByRole("button", { name: "초록" }).click();
   await expect(preview).toHaveCSS("background-color", "rgb(0, 255, 0)");
   await page.reload();
+  await page.getByRole("button", { name: "메뉴 열기" }).click();
   await launch.click();
   await expect(preview).toHaveCSS("background-color", "rgb(0, 255, 0)");
   const copy = page.getByRole("button", { name: "뽀모도로 OBS 주소 복사" });

@@ -1,5 +1,5 @@
 export const NICKNAME_LIMIT = 12;
-const reserved = /^(관리자|운영자|운영진|시스템|admin|system|moderator|게스트|guest)\d*$/i;
+const reserved = /^(관리자|운영자|운영진|시스템|admin|system|moderator|사용자|게스트|guest)\d*$/i;
 
 // Both the editor and the API validate the NFC form, including pasted Hangul.
 export function nicknameError(name: string): string {

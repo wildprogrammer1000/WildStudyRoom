@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DAY_MS, KST_OFFSET_MS, startOfKoreanDay } from "../lib/kst.ts";
 import { openRankings } from "./rankings.ts";
+import { ensureDevices } from "./devices.ts";
+import { openManagement } from "./management.ts";
 import { openProfiles } from "./guest.ts";
 import { openTimers } from "./timers.ts";
 import { openCheers, visitFor } from "./cheers.ts";
@@ -155,6 +157,8 @@ export function openStore(path: string) {
   `);
   const cheers = openCheers(db);
   const profiles = openProfiles(db);
+  ensureDevices(db);
+  const management = openManagement(db);
   const verify = db.prepare(`SELECT ${receiptFields} FROM receipts WHERE id = ?`);
   const expire = db.prepare(`
     UPDATE receipts SET closed_at = ends_at
@@ -256,6 +260,8 @@ export function openStore(path: string) {
       active: null,
       cheers: [],
     };
+    const notices = management.notices();
+    if (notices.length) state.notices = notices;
     const nickname = profiles.read(guest.key);
     if (nickname) state.nickname = nickname;
     for (const { mine, status, ...receipt } of rows) {
@@ -392,6 +398,7 @@ export function openStore(path: string) {
   return {
     db,
     profiles,
+    management,
     timers: openTimers(db),
     rankings: openRankings(db),
     activateBuild: (buildId: string) => activate.run(buildId, Date.now()),
