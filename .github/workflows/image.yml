@@ -1,4 +1,4 @@
-name: Test and publish
+name: Test, publish and deploy
 on:
   push:
     branches: [main]
@@ -7,24 +7,35 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: image-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Test and build runtime image
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Test in isolated browsers
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium --only-shell
+          npm run test:e2e
+      - name: Test server and build runtime image
         run: |
           docker build --platform linux/amd64 --provenance=false --label org.opencontainers.image.revision="$GITHUB_SHA" \
             -t "ghcr.io/wildprogrammer1000/wildstudyroom:$GITHUB_SHA" .
           docker compose config --quiet
-      - name: Publish immutable revision and latest to GHCR
+      - name: Publish to GHCR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -34,3 +45,45 @@ jobs:
           docker push "$image:$GITHUB_SHA"
           docker tag "$image:$GITHUB_SHA" "$image:latest"
           docker push "$image:latest"
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - name: Deploy main through the restricted SSH command
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_KEY: ${{ secrets.STUDY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STUDY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by a newer commit."
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/deploy_key"
+          hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
+          ssh -T -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o UserKnownHostsFile="$hosts" -o StrictHostKeyChecking=yes \
+            ubuntu@study.seungjuh.com "deploy $GITHUB_SHA"
+          curl -fsS --max-time 10 --retry 3 https://study.seungjuh.com/healthz
+          curl -fsS --max-time 10 https://study.seungjuh.com/seats > /dev/null
+          python3 - <<'PY'
+          import os, base64, ssl, socket
+          host = "study.seungjuh.com"
+          key = base64.b64encode(os.urandom(16)).decode()
+          with socket.create_connection((host,443),timeout=10) as sock:
+              with ssl.create_default_context().wrap_socket(sock,server_hostname=host) as ws:
+                  ws.sendall((f"GET /api/ws?public=1 HTTP/1.1\r\nHost: {host}\r\nOrigin: https://{host}\r\n"
+                              f"Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                              f"Sec-WebSocket-Key: {key}\r\n\r\n").encode())
+                  if ws.makefile("rb").readline().split()[1] != b"101":
+                      raise SystemExit("WebSocket upgrade failed")
+          PY

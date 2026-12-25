@@ -702,12 +702,7 @@ dialog .secondary {
   margin: 21px 0;
   gap: 13px;
 }
-.barcode {
-  display: block;
-  height: 40px;
-  width: 80%;
-  margin: 0 auto 6px;
-}
+
 code {
   letter-spacing: 2px;
   font-weight: 700;

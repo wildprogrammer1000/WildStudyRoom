@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CAPACITY, DURATIONS } from "../lib/room.ts";
+import { deviceApi, resolveGuest } from "./devices.ts";
+import { roomSnapshot, type RoomEvents } from "./events.ts";
 import type { Change, Guest, Store } from "./store.ts";
 
 export function json(res: ServerResponse, status: number, body: unknown) {
@@ -12,7 +14,12 @@ export function json(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-function identify(req: IncomingMessage, res: ServerResponse, secure: boolean): Guest | null {
+export function identify(
+  req: IncomingMessage,
+  store: Store,
+  secure: boolean,
+  res?: ServerResponse,
+): Guest | null {
   const name = secure ? "__Host-study_guest" : "study_guest";
   let token = req.headers.cookie
     ?.split(";")
@@ -20,7 +27,7 @@ function identify(req: IncomingMessage, res: ServerResponse, secure: boolean): G
     .find((v) => v.startsWith(name + "="))
     ?.slice(name.length + 1);
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
-    if (req.method !== "GET") return null;
+    if (!res || req.method !== "GET") return null;
     token = randomBytes(32).toString("base64url");
     res.setHeader(
       "Set-Cookie",
@@ -31,10 +38,10 @@ function identify(req: IncomingMessage, res: ServerResponse, secure: boolean): G
   // never accepted for access to receipts.
   const digest = createHash("sha256").update(token).digest();
   const number = String(digest.readUInt32BE() % 10_000).padStart(4, "0");
-  return { key: digest.toString("hex"), number };
+  return resolveGuest(store.db, { key: digest.toString("hex"), number });
 }
 
-async function readChange(req: IncomingMessage): Promise<Change | null> {
+export async function readBody(req: IncomingMessage) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -43,20 +50,21 @@ async function readChange(req: IncomingMessage): Promise<Change | null> {
     chunks.push(chunk);
   }
   const data: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  if (!data || typeof data !== "object") return null;
-  const { seat, minutes, id } = data as Record<string, unknown>;
-  if (req.method === "DELETE") {
+  return data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+}
+
+function validSeat(seat: unknown): seat is number {
+  return typeof seat === "number" && Number.isInteger(seat) && seat >= 1 && seat <= CAPACITY;
+}
+
+function readChange(method: string | undefined, body: Record<string, unknown>): Change | null {
+  const { seat, minutes, id } = body;
+  if (method === "DELETE") {
     return typeof id === "string" && id.length === 36 ? { kind: "leave", id } : null;
   }
-  if (
-    typeof seat !== "number" ||
-    !Number.isInteger(seat) ||
-    seat < 1 ||
-    seat > CAPACITY ||
-    typeof minutes !== "number" ||
-    !DURATIONS.some((value) => value === minutes)
-  )
+  if (!validSeat(seat) || typeof minutes !== "number" || !DURATIONS.some((value) => value === minutes)) {
     return null;
+  }
   return { kind: "enter", seat, minutes };
 }
 
@@ -65,18 +73,33 @@ export async function api(
   res: ServerResponse,
   url: URL,
   store: Store,
-  notifyChange: () => void,
+  events: RoomEvents,
   publicOrigin?: string,
 ) {
   const fail = (status: number, error: string) => json(res, status, { error });
   const { pathname } = url;
-  if (pathname !== "/api/room" && pathname !== "/api/history") {
+  const reading = req.method === "GET";
+  const devices = pathname.startsWith("/api/devices/");
+  const cheers = pathname === "/api/cheers";
+  const verification = pathname.startsWith("/api/verify/");
+  const room = pathname === "/api/room";
+  if (!room && !devices && !cheers && !verification && !["/api/history", "/api/seats"].includes(pathname)) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
-  const reading = req.method === "GET";
-  if (!reading && (pathname !== "/api/room" || !["POST", "DELETE"].includes(req.method ?? ""))) {
-    res.setHeader("Allow", pathname === "/api/room" ? "GET, POST, DELETE" : "GET");
+  const methods = room ? ["GET", "POST", "DELETE"] : devices || cheers ? ["POST"] : ["GET"];
+  if (!methods.includes(req.method ?? "")) {
+    res.setHeader("Allow", methods.join(", "));
     return fail(405, "지원하지 않는 요청 방식이에요.");
+  }
+  if (pathname === "/api/seats") return json(res, 200, roomSnapshot(store));
+  if (verification) {
+    // A receipt's full random UUID is the read-only share link. Never use the
+    // eight-character display number or a public occupancy marker for lookup.
+    const id = pathname.slice("/api/verify/".length);
+    const receipt = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(id)
+      ? store.verify(id.toLowerCase())
+      : null;
+    return receipt ? json(res, 200, { now: Date.now(), receipt }) : fail(404, "영수증을 찾을 수 없어요.");
   }
   if (!reading) {
     const origin = publicOrigin ?? `http://${req.headers.host}`;
@@ -89,18 +112,33 @@ export async function api(
     if (Number(req.headers["content-length"]) > 1024) return fail(413, "요청이 너무 길어요.");
   }
 
-  const guest = identify(req, res, publicOrigin?.startsWith("https:") ?? false);
+  const secure = publicOrigin?.startsWith("https:") ?? false;
+  const guest = identify(req, store, secure, res);
   if (!guest) return fail(401, "게스트 쿠키가 필요해요. 쿠키를 허용하고 새로고침해 주세요.");
+  if (devices) return await deviceApi(req, res, url, store.db, guest, secure);
   if (pathname === "/api/history") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0) return fail(400, "조회할 기록 위치를 확인해 주세요.");
     return json(res, 200, store.history(guest, Date.now(), offset));
   }
   if (reading) return json(res, 200, store.room(guest, Date.now()));
-  const change = await readChange(req).catch(() => null);
+  const body = await readBody(req).catch(() => null);
+  if (!body) return fail(400, "요청 내용을 확인해 주세요.");
+  const now = Date.now();
+  if (cheers) {
+    const { seat, visit, message } = body;
+    if (!validSeat(seat) || typeof visit !== "string" || typeof message !== "string") {
+      return fail(400, "좌석과 메시지를 확인해 주세요.");
+    }
+    const result = store.cheers.send(guest.key, seat, visit, message, now);
+    if (result.error !== undefined) return fail(result.status, result.error);
+    events.cheer(result.recipient);
+    return json(res, 200, { ok: true });
+  }
+  const change = readChange(req.method, body);
   if (!change) return fail(400, "좌석 번호와 이용 기록을 확인해 주세요.");
-  const result = store.room(guest, Date.now(), change);
+  const result = store.room(guest, now, change);
   if ("error" in result) return fail(409, result.error);
   json(res, 200, result);
-  notifyChange();
+  events.notify(now, guest.key);
 }

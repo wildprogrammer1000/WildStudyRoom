@@ -1,5 +1,6 @@
+import QRCode from "qrcode";
 import type { Receipt } from "../lib/room";
-import { dateText, timeText, pad, duration, elapsed } from "./time";
+import { dateText, timeText, pad, duration, elapsed } from "./time.ts";
 
 const ink = "#292746";
 const violet = "#7054e9";
@@ -26,39 +27,28 @@ function drawCat(ctx: CanvasRenderingContext2D) {
   );
 }
 
-// Code 39 start/stop and the hexadecimal digits of the printed receipt number.
-export function barcode(ticket: string) {
-  const patterns = [
-    "121121211",
-    "111221211",
-    "211211112",
-    "112211112",
-    "212211111",
-    "111221112",
-    "211221111",
-    "112221111",
-    "111211212",
-    "211211211",
-    "112211211",
-    "211112112",
-    "112112112",
-    "212112111",
-    "111122112",
-    "211122111",
-    "112122111",
-  ];
-  const bars: { x: number; width: number }[] = [];
-  let x = 0;
-  for (const char of `*${ticket}*`) {
-    const widths = patterns["*0123456789ABCDEF".indexOf(char)];
-    for (let i = 0; i < widths.length; i++) {
-      const width = Number(widths[i]) * 2;
-      if (i % 2 === 0) bars.push({ x, width });
-      x += width;
+// Use the entire unguessable receipt id, not the eight-character display number.
+// Only this record is public. Never include cookies or device codes in a receipt.
+export function verificationUrl(id: string, origin = location.origin) {
+  return new URL("/verify/" + encodeURIComponent(id), origin).href;
+}
+
+function drawQR(ctx: CanvasRenderingContext2D, url: string, top: number) {
+  const { modules } = QRCode.create(url, { errorCorrectionLevel: "M" });
+  // Draw whole physical pixels, with four clear modules on every edge.
+  const pitch = Math.floor(450 / (modules.size + 8));
+  const offset = Math.floor((450 - modules.size * pitch) / 2);
+  ctx.save();
+  ctx.resetTransform();
+  ctx.fillStyle = ink;
+  for (let row = 0; row < modules.size; row++) {
+    for (let column = 0; column < modules.size; column++) {
+      if (modules.get(row, column)) {
+        ctx.fillRect(45 * 3 + offset + column * pitch, top * 3 + offset + row * pitch, pitch, pitch);
+      }
     }
-    x += 2;
   }
-  return bars;
+  ctx.restore();
 }
 
 export function ticketData(receipt: Receipt, now: number) {
@@ -86,7 +76,7 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   ]);
   const canvas = document.createElement("canvas");
   const divider = 210 + fields.length * 42;
-  const height = divider + 158;
+  const height = divider + 203;
   canvas.width = 440 * 3;
   canvas.height = height * 3;
   const ctx = canvas.getContext("2d");
@@ -135,11 +125,17 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
     ctx.font = '750 19px "Pretendard", sans-serif';
     ctx.fillText(value, 381, y);
   });
-  ctx.fillStyle = ink;
-  for (const { x, width } of barcode(ticket)) ctx.fillRect(91 + x, divider + 27, width, 44);
+  drawQR(ctx, verificationUrl(receipt.id), divider + 12);
   ctx.textAlign = "center";
+  ctx.fillStyle = violet;
+  ctx.font = '700 18px "Pretendard", sans-serif';
+  ctx.fillText("공부 기록 확인", 290, divider + 65);
+  ctx.fillStyle = muted;
+  ctx.font = '500 15px "Pretendard", sans-serif';
+  ctx.fillText("QR 코드를 스캔하세요", 290, divider + 91);
+  ctx.fillStyle = ink;
   ctx.font = "bold 15px monospace";
-  ctx.fillText(`NO. ${ticket}`, 220, divider + 99);
+  ctx.fillText(`NO. ${ticket}`, 290, divider + 121);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("영수증을 저장할 수 없어요.");

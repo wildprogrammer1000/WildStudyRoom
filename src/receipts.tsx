@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, ReceiptText, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, Copy, Download, ReceiptText, X } from "lucide-react";
 import { HISTORY_PAGE_SIZE, type HistoryPage, type Receipt } from "../lib/room";
-import { saveReceipt, ticketData, barcode } from "./save-receipt";
+import { QRCodeSVG } from "qrcode.react";
+import "./verify.css";
+import { saveReceipt, ticketData, verificationUrl } from "./save-receipt";
 import { Pixel } from "./art";
 import { dateText, elapsed, pad, timeText } from "./time";
 import { request } from "./use-room";
@@ -56,6 +58,21 @@ export function Ticket({
 }) {
   const [error, setError] = useState("");
   const { ticket: code, fields } = ticketData(receipt, now);
+  const url = verificationUrl(receipt.id);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copyUrl() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      window.prompt("인증 링크를 복사하세요.", url);
+    }
+  }
   return (
     <Modal kind="ticket-dialog" label="공부 영수증" close={close}>
       {back && (
@@ -75,13 +92,41 @@ export function Ticket({
             </div>
           ))}
         </dl>
-        <svg className="barcode" aria-hidden="true" viewBox="0 0 258 44" fill="currentColor">
-          {barcode(code).map((bar) => (
-            <rect key={bar.x} {...bar} height={44} />
-          ))}
-        </svg>
-        <code>NO. {code}</code>
+        <div className="receipt-qr">
+          <a
+            className="receipt-code"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="공부 기록 확인 (새 창)"
+          >
+            <QRCodeSVG
+              value={url}
+              level="M"
+              size={135}
+              marginSize={4}
+              bgColor="#fffefa"
+              fgColor="#292746"
+            />
+          </a>
+          <div>
+            <strong>공부 기록 확인</strong>
+            <code>NO. {code}</code>
+            <button className="copy-verification" onClick={copyUrl} aria-live="polite">
+              {copied ? (
+                <>
+                  <Check size={16} /> 복사 완료
+                </>
+              ) : (
+                <>
+                  <Copy size={16} /> 인증 링크 복사
+                </>
+              )}
+            </button>
+          </div>
+        </div>
       </div>
+      <p className="public-note">QR과 링크로는 이 영수증 한 장만 볼 수 있어요.</p>
       {error && <p role="alert">{error}</p>}
       <div className="dialog-actions">
         <button
@@ -211,9 +256,9 @@ export function History({
         </>
       )}
       <p className="footnote">
-        게스트 기록은 이 브라우저에서만 볼 수 있어요.
+        다른 기기에서도 기록을 이어 보려면
         <br />
-        쿠키를 지우면 이전 기록에 접근할 수 없어요.
+        게스트 메뉴에서 기기를 연결하거나 복구 QR을 저장하세요.
       </p>
     </Modal>
   );

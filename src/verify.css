@@ -1,0 +1,217 @@
+.ticket-dialog .paper {
+  margin-bottom: 0;
+}
+.ticket-dialog .paper dl {
+  margin: 16px 0 10px;
+  padding: 16px 0;
+  gap: 11px;
+}
+.receipt-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.receipt-code svg {
+  display: block;
+  width: clamp(108px, 34vw, 135px);
+  height: auto;
+}
+.receipt-qr strong,
+.receipt-qr code {
+  display: block;
+}
+.receipt-qr code {
+  font-size: 0.83rem;
+  letter-spacing: 1px;
+  margin: 8px 0 12px;
+}
+.copy-verification {
+  gap: 5px;
+  padding: 0 10px;
+  min-height: 38px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #6043d1;
+  background: #efebff;
+  border-radius: 9px;
+}
+.copy-verification:hover {
+  background: #e5ddff;
+}
+.ticket-dialog .public-note {
+  margin: 13px auto 16px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-align: center;
+  color: #5b5572;
+}
+@media (max-width: 375px) {
+  .receipt-qr {
+    gap: 5px;
+  }
+  .copy-verification {
+    padding-inline: 6px;
+  }
+  .receipt-qr code {
+    letter-spacing: 0.4px;
+  }
+}
+@media (max-height: 765px) {
+  .ticket-dialog .dialog-content {
+    padding-block: 43px 20px;
+  }
+  .ticket-dialog .paper {
+    padding-block: 17px;
+  }
+  .ticket-dialog .paper .cat {
+    margin: 3px auto;
+    width: 39px;
+  }
+  .ticket-dialog .paper h2 {
+    margin: 5px auto;
+    font-size: 1.3rem;
+  }
+  .ticket-dialog .paper dl {
+    margin-block: 12px 5px;
+    gap: 9px;
+    padding-block: 13px;
+  }
+  .ticket-dialog .public-note {
+    margin-block: 10px 13px;
+  }
+}
+
+.verify-page {
+  min-height: 100dvh;
+  padding: 24px 15px;
+  display: grid;
+  place-items: center;
+}
+.verification {
+  width: min(100%, 456px);
+  min-width: 0;
+  border-radius: 22px;
+  background: #fff;
+  overflow: hidden;
+  border: 1px solid #d9d5ef;
+  box-shadow:
+    0 5px #e6e2f7,
+    0 15px 40px #35235d0d;
+}
+.verify-sky {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 7%;
+  min-height: 134px;
+  background:
+    linear-gradient(90deg, #21174fd9 0%, #21174f8a 36%, transparent 70%),
+    url("/twilight.webp") 72% 74% / cover no-repeat,
+    #302968;
+  color: white;
+  text-shadow: 0 2px #231244;
+}
+.verify-sky h1 {
+  font-size: 1.25rem;
+  gap: 7px;
+}
+.verify-sky h1 img {
+  width: 37px;
+}
+.verify-sky p {
+  font: 700 0.82rem monospace;
+  letter-spacing: 3px;
+  margin: 9px 0 0 4px;
+}
+.verify-content {
+  padding: 26px 7% 31px;
+  text-align: center;
+}
+.verify-heading,
+.verify-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.verify-heading h2 {
+  gap: 7px;
+  font-size: 1.14rem;
+}
+.verify-heading svg {
+  color: var(--accent);
+}
+.verify-heading span {
+  border-radius: 8px;
+  background: #eeeaff;
+  color: #6541c9;
+  font-size: 0.9rem;
+  padding: 6px 10px;
+  font-weight: 700;
+}
+.verify-heading .in-session {
+  background: #dff8ed;
+  color: #147254;
+}
+.verify-time {
+  margin-block: 22px;
+  background: #f6f4ff;
+  padding: 18px 12px;
+  border-radius: 15px;
+  color: #66627e;
+  font-size: 0.95rem;
+}
+.verify-time strong {
+  display: block;
+  font: 700 1.85rem var(--pixel);
+  color: var(--accent);
+  margin-top: 6px;
+}
+.verify-content dl {
+  gap: 14px;
+}
+.verify-footer {
+  font-size: 0.88rem;
+  border-top: 2px dashed #ded9ed;
+  margin-top: 20px;
+  padding-top: 16px;
+  color: #726b86;
+}
+.verify-note,
+.verify-message p {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin-top: 21px;
+  color: #66617b;
+}
+.verify-message button {
+  min-height: 42px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.verify-content .primary {
+  margin-top: 20px;
+  width: 100%;
+}
+.verify-content .primary:hover {
+  background: #6141e0;
+}
+@media (max-width: 370px) {
+  .verify-heading h2 {
+    font-size: 1rem;
+  }
+  .verify-sky h1 {
+    font-size: 1.12rem;
+  }
+  .verify-sky {
+    min-height: 113px;
+  }
+  .verify-heading span {
+    font-size: 0.82rem;
+  }
+  .verify-content {
+    padding-inline: 18px;
+  }
+}

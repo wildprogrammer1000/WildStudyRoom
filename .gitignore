@@ -9,3 +9,6 @@ data/
 *.log
 coverage/
 work/
+
+test-results/
+playwright-report/

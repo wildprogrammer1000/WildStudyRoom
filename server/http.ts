@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
-import { api, json } from "./api.ts";
+import { api, identify, json } from "./api.ts";
 import { roomEvents } from "./events.ts";
 import { openStore } from "./store.ts";
 
@@ -67,6 +67,9 @@ export function createRoomServer(options: { databasePath: string; publicOrigin?:
       "Content-Security-Policy",
       [
         "default-src 'self'",
+        origin
+          ? `connect-src 'self' ${origin.protocol === "https:" ? "wss" : "ws"}://${origin.host}`
+          : "connect-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",
         "frame-ancestors 'self'",
@@ -81,13 +84,15 @@ export function createRoomServer(options: { databasePath: string; publicOrigin?:
     try {
       const url = URL.parse(req.url ?? "/", "http://localhost");
       if (!url) return json(res, 400, { error: "잘못된 주소예요." });
+      if (/^\/(?:api\/)?(?:verify|connect)(?:\/|$)/.test(url.pathname)) {
+        res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+      }
       if (url.pathname === "/healthz") {
         store.check();
         return json(res, 200, { ok: true });
       }
-      if (url.pathname === "/api/events" && req.method === "GET") return events.subscribe(res);
       if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
-        return await api(req, res, url, store, events.notify, origin?.origin);
+        return await api(req, res, url, store, events, origin?.origin);
       }
       await serveFile(req, res, decodeURIComponent(url.pathname), root);
     } catch (error) {
@@ -98,9 +103,31 @@ export function createRoomServer(options: { databasePath: string; publicOrigin?:
       else res.destroy();
     }
   });
-  server.once("close", () => {
-    events.close();
-    store.close();
+  server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => socket.destroy());
+    try {
+      const url = URL.parse(req.url ?? "/", "http://localhost");
+      if (url?.pathname !== "/api/ws") {
+        socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      if (req.headers.origin !== (origin?.origin ?? `http://${req.headers.host}`)) {
+        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      const guest =
+        url.searchParams.get("public") === "1" ? null : identify(req, store, origin?.protocol === "https:");
+      events.upgrade(req, socket, head, guest?.key);
+    } catch {
+      socket.destroy();
+    }
   });
+  // HTTP close waits for upgraded sockets, so release them before the close event.
+  const close = server.close.bind(server);
+  server.close = (callback) => {
+    events.close();
+    return close(callback);
+  };
+  server.once("close", store.close);
   return server;
 }

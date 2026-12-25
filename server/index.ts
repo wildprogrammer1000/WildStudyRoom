@@ -11,7 +11,7 @@ server.listen(port, host, () => console.log(`WildStudyRoom listening on http://$
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {
     server.close();
-    // EventSource connections may otherwise keep the process open forever.
+    // Bound shutdown if a client keeps an HTTP request open.
     setTimeout(() => server.closeAllConnections(), 1_500).unref();
   });
 }

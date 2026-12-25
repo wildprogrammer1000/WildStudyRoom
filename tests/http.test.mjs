@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { once, on } from "node:events";
+import { WebSocket } from "ws";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -107,25 +108,120 @@ test("HTTP: no-cookie, cross-origin and invalid writes cannot acquire seats", as
   assert.equal((await call(cookie, "GET", null, "/api/history")).data.count, 0);
 });
 
+function listen(t, cookie, path = "/api/ws") {
+  const socket = new WebSocket(new URL(path, origin.replace("http:", "ws:")), {
+    origin,
+    headers: cookie ? { cookie } : {},
+  });
+  const messages = on(socket, "message");
+  t.after(() => {
+    socket.terminate();
+  });
+  return async () => JSON.parse((await messages.next()).value[0].toString());
+}
+
 test(
-  "HTTP: SSE invalidates connected clients without broadcasting receipts or identity",
+  "WebSocket: anonymous seat updates, protected cheer notification, stale visit rejection",
   { timeout: 5000 },
   async (t) => {
     const { cookie } = await login(t);
-    const connection = new AbortController();
-    t.after(() => connection.abort());
-    const feed = await fetch(new URL("/api/events", origin), { signal: connection.signal });
-    assert.match(feed.headers.get("content-type"), /text\/event-stream/);
-    assert.equal(feed.headers.get("set-cookie"), null);
-    const reader = feed.body.pipeThrough(new TextDecoderStream()).getReader();
-    const update = async () => assert.equal((await reader.read()).value, "data: update\n\n");
-    await update();
-    const { data } = await call(cookie, "POST", { seat: 1, minutes: 30 });
-    await update();
-    await call(cookie, "DELETE", { id: data.active.id });
-    await update();
+    const { cookie: sender } = await login(t);
+    const recipientFeed = listen(t, cookie);
+    const publicFeed = listen(t, cookie, "/api/ws?public=1");
+    const anonymous = listen(t);
+    const peer = listen(t, sender);
+    const feeds = [recipientFeed, publicFeed, anonymous, peer];
+    for (const feed of feeds) {
+      const snapshot = await feed();
+      assert.deepEqual(snapshot, { type: "room", now: snapshot.now, seats: [] });
+    }
+    const { data: occupied } = await call(cookie, "POST", { seat: 4, minutes: 60 });
+    const info = occupied.seats[0];
+    assert.deepEqual(info, { seat: 4, endsAt: occupied.active.endsAt, visit: info.visit });
+    assert.match(info.visit, /^[a-f0-9]{32}$/);
+    assert.notEqual(info.visit, occupied.active.id);
+    for (const feed of feeds) {
+      assert.deepEqual(await feed(), {
+        type: "room",
+        now: occupied.now,
+        seats: [info],
+        ...(feed === recipientFeed ? { self: true } : {}),
+      });
+    }
+    const table = await call(cookie, "GET", null, "/api/seats");
+    assert.deepEqual(table.data, { type: "room", now: table.data.now, seats: [info] });
+    assert.equal((await call(null, "GET", null, "/api/seats")).headers.get("set-cookie"), null);
+    const cheer = { seat: 4, visit: info.visit, message: "응원해요! 📚" };
+    assert.equal((await call(sender, "POST", cheer, "/api/cheers")).status, 200);
+    assert.deepEqual(await recipientFeed(), { type: "cheer" });
+    const inbox = (await call(cookie)).data.cheers;
+    assert.equal(inbox.length, 1);
+    assert.deepEqual(inbox[0], {
+      id: inbox[0].id,
+      sentAt: inbox[0].sentAt,
+      fromSeat: null,
+      message: cheer.message,
+    });
+    assert.deepEqual((await call(sender)).data.cheers, []);
+    assert.equal((await call(sender, "POST", cheer, "/api/cheers")).status, 429);
+    await call(cookie, "DELETE", { id: occupied.active.id });
+    // The next message for every public or unrelated socket must be the
+    // checkout, not even a private cheer notification.
+    for (const feed of feeds) {
+      const snapshot = await feed();
+      assert.deepEqual(snapshot, {
+        type: "room",
+        now: snapshot.now,
+        seats: [],
+        ...(feed === recipientFeed ? { self: true } : {}),
+      });
+    }
+    const again = await call(cookie, "POST", { seat: 4, minutes: 60 });
+    assert.notEqual(again.data.seats[0].visit, info.visit);
+    assert.deepEqual(again.data.cheers, []);
+    assert.equal((await call(sender, "POST", cheer, "/api/cheers")).status, 409);
   },
 );
+
+test("WebSocket: cross-origin and missing Origin are rejected", { timeout: 5000 }, async () => {
+  for (const invalid of ["https://other.example", undefined]) {
+    const client = new WebSocket(origin.replace("http:", "ws:") + "/api/ws", { origin: invalid });
+    await assert.rejects(once(client, "open"), /403/);
+  }
+});
+
+test("HTTP: cheer input is validated and sender cannot target their own seat", async (t) => {
+  const { cookie } = await login(t);
+  const { cookie: sender } = await login(t);
+  const { data } = await call(cookie, "POST", { seat: 6, minutes: 30 });
+  const cheer = { seat: 6, visit: data.seats[0].visit, message: "파이팅!" };
+  const path = "/api/cheers";
+  assert.equal((await call(null, "POST", cheer, path)).status, 401);
+  assert.equal((await call(cookie, "POST", cheer, path)).status, 403);
+  assert.equal((await call(sender, "POST", cheer, path, { origin: "https://evil.invalid" })).status, 403);
+  for (const message of [5, "", " ".repeat(3), "a".repeat(61), "Hi\nthere", "\u200B", "내용\u202E"]) {
+    assert.equal((await call(sender, "POST", { ...cheer, message }, path)).status, 400);
+  }
+  assert.equal((await call(sender, "POST", { ...cheer, message: "😊".repeat(60) }, path)).status, 200);
+});
+
+test("HTTP: verification follows one receipt through checkout, without account or message data", async (t) => {
+  const { cookie } = await login(t);
+  const { data } = await call(cookie, "POST", { seat: 12, minutes: 90 });
+  const { active } = data;
+  const url = "/api/verify/" + active.id;
+  const response = await call(null, "GET", null, url);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.match(response.headers.get("x-robots-tag"), /noindex/);
+  assert.deepEqual(response.data, { now: response.data.now, receipt: active });
+  for (const marker of [active.id.slice(0, 8), data.seats[0].visit, "not-a-uuid"]) {
+    assert.equal((await call(null, "GET", null, "/api/verify/" + marker)).status, 404);
+  }
+  assert.equal((await call(cookie, "DELETE", { id: active.id }, url)).status, 405);
+  const { data: exit } = await call(cookie, "DELETE", { id: active.id });
+  assert.deepEqual((await call(null, "GET", null, url)).data.receipt, { ...active, leftAt: exit.now });
+});
 
 test("HTTP: health, SPA fallback, MIME and missing asset responses", async () => {
   assert.deepEqual((await call(null, "GET", null, "/healthz")).data, { ok: true });
@@ -155,4 +251,35 @@ test("HTTP: configured public HTTPS origin gives a secure host-only cookie and p
     body: JSON.stringify({ seat: 8, minutes: 120 }),
   });
   assert.equal(post.status, 200);
+});
+
+test("WebSocket: expiry broadcasts without a subsequent HTTP request", { timeout: 5000 }, async (t) => {
+  const { cookie } = await login(t);
+  const feed = listen(t);
+  await feed();
+  const start = Date.now();
+  // Move the scheduled expiry forward without sleeping for thirty minutes.
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
+  const { data } = await call(cookie, "POST", { seat: 8, minutes: 30 });
+  assert.equal((await feed()).seats[0].seat, 8);
+  t.mock.timers.tick(30 * 60 * 1000);
+  const empty = await feed();
+  assert.deepEqual(empty.seats, []);
+  assert.equal(empty.now, data.active.endsAt);
+  assert.equal((await call(cookie)).data.active, null);
+  // Return to a consistent wall clock for cleanup and following tests.
+  t.mock.timers.reset();
+  await call(cookie, "DELETE", { id: data.active.id });
+});
+
+test("WebSocket: server shutdown also closes upgraded connections", { timeout: 5000 }, async () => {
+  const app = createRoomServer({ databasePath: ":memory:" });
+  app.listen(0, "127.0.0.1");
+  await once(app, "listening");
+  const host = "127.0.0.1:" + app.address().port;
+  const socket = new WebSocket("ws://" + host + "/api/ws", { origin: "http://" + host });
+  await once(socket, "message");
+  const done = Promise.all([once(socket, "close"), once(app, "close")]);
+  app.close();
+  assert.equal((await done)[0][0], 1001);
 });

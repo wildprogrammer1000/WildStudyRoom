@@ -29,6 +29,8 @@ test("seat and guest locks prevent double entry; no other guest's receipt is ret
     guest: second.number,
     now: start,
     occupied: [7],
+    seats: [{ seat: 7, endsAt: active.endsAt, visit: room(first, start).seats[0].visit }],
+    cheers: [],
     active: null,
   });
   assert.deepEqual(history(second, start, 0), { now: start, count: 0, totalMs: 0, items: [] });
@@ -96,4 +98,34 @@ test("history and active seat survive restart, pagination keeps full totals", (t
     restored.history(first, now, 20).items.map((row) => row.seat),
     [1],
   );
+});
+
+test("cheers target the current visit, enforce cooldowns and expire with the recipient", (t) => {
+  const { room, cheers, verify } = database(t);
+  const third = { key: "guest-c", number: "1001" };
+  const a = room(first, start, enter(1));
+  const b = room(second, start, enter(2));
+  const c = room(third, start, enter(3));
+  const toSecond = b.seats[1].visit;
+  const toThird = c.seats[2].visit;
+  assert.equal(cheers.send(first.key, 2, toSecond, "응원1", start).recipient, second.key);
+  assert.equal(cheers.send(first.key, 3, toThird, "응원2", start + 4999).status, 429);
+  assert.equal(cheers.send(first.key, 3, toThird, "응원2", start + 5000).recipient, third.key);
+  assert.equal(cheers.send(first.key, 2, toSecond, "응원3", start + minute - 1).status, 429);
+  assert.equal(cheers.send(first.key, 2, toSecond, "응원3", start + minute).recipient, second.key);
+  const inbox = room(second, start + minute).cheers;
+  assert.deepEqual(
+    inbox.map((item) => [item.message, item.fromSeat]),
+    [
+      ["응원3", 1],
+      ["응원1", 1],
+    ],
+  );
+  assert.deepEqual({ ...verify(a.active.id) }, a.active);
+  assert.deepEqual(room(first, start + minute).cheers, []);
+  assert.deepEqual(room(second, b.active.endsAt).cheers, []);
+  assert.equal(cheers.send(first.key, 2, toSecond, "응원4", b.active.endsAt).status, 409);
+  room(second, b.active.endsAt, enter(2));
+  assert.deepEqual(cheers.inbox(b.active.id), []);
+  assert.deepEqual(room(second, b.active.endsAt).cheers, []);
 });

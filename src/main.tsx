@@ -9,19 +9,27 @@ import {
   Maximize,
   Minimize,
   MonitorPlay,
+  LayoutGrid,
+  Heart,
   ReceiptText,
   UsersRound,
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { CAPACITY, DURATIONS, type Receipt } from "../lib/room";
+import { CAPACITY, DURATIONS, type Receipt, type SeatInfo } from "../lib/room";
 import { Pixel } from "./art";
 import { clock, countdown, dateText, duration, pad, timeText } from "./time";
 import { History, Modal, Ticket } from "./receipts";
 import { useRoom } from "./use-room";
 import "./style.css";
+import "./seats.css";
+import { GuestProfile, LinkDevice } from "./devices";
+import { VerifyPage } from "./verify";
+import { SeatMenu, Inbox } from "./seat-actions";
 
-const live = location.pathname.replace(/\/$/, "") === "/live";
+const path = location.pathname.replace(/\/$/, "");
+const board = path === "/seats";
+const live = path === "/live" || board;
 const seats = Array.from({ length: CAPACITY }, (_, i) => i + 1);
 const roomUrl = location.origin + "/";
 
@@ -80,10 +88,16 @@ function Banner({ now, count }: { now: number; count?: number }) {
 function SeatMap({
   occupied,
   selected,
+  now,
+  mine,
+  onVisit,
   onSelect,
   locked,
 }: {
-  occupied?: number[];
+  occupied?: SeatInfo[];
+  now: number;
+  mine?: number;
+  onVisit?: (info: SeatInfo) => void;
   selected?: number;
   onSelect: (seat: number) => void;
   locked: boolean;
@@ -113,26 +127,38 @@ function SeatMap({
           )}
           <span>
             <i className="taken" />
-            이용 중
+            이용 중 · 퇴실 예정 시각
           </span>
         </div>
       </div>
       <div className="seats">
         {seats.map((seat) => {
           const chosen = seat === selected;
-          const taken = !chosen && occupied?.includes(seat);
+          const info = occupied?.find((item) => item.seat === seat);
+          const taken = Boolean(info && !chosen);
+          const until = info ? timeText(info.endsAt, now) : "";
           const label = pad(seat) + "번 좌석";
           return (
             <button
               key={seat}
               className={`desk ${chosen ? "chosen" : taken ? "taken" : ""}`}
-              aria-label={label + (taken ? ", 이용 중" : "")}
+              aria-label={
+                label + (info ? (chosen ? ", 내 좌석" : ", 이용 중") + ", " + until + " 퇴실 예정" : "")
+              }
+              aria-haspopup={taken && !live ? "dialog" : undefined}
+              title={taken && !live ? "좌석 메뉴 · 응원 메시지 보내기" : undefined}
               aria-pressed={chosen}
-              disabled={locked || taken || !occupied}
-              onClick={() => onSelect(seat)}
+              disabled={locked || !occupied || (info ? !taken : !!mine)}
+              onClick={() => (info ? onVisit?.(info) : onSelect(seat))}
             >
-              <span>
+              <span className={info ? "in-use" : ""}>
                 {pad(seat)}
+                {info && (
+                  <time dateTime={new Date(info.endsAt).toISOString()}>
+                    {until.includes("다음 날") && <sup>+1</sup>}
+                    {timeText(info.endsAt)}
+                  </time>
+                )}
                 {chosen && (
                   <b>
                     <Check size={13} strokeWidth={3} />
@@ -205,9 +231,11 @@ function LivePanel() {
   );
 }
 
-type Popup = "history" | "guest" | "leave" | Receipt;
+type Popup = "history" | "guest" | "leave" | "inbox" | Receipt;
 function App() {
-  const { room, now, offline, busy, refresh, change } = useRoom();
+  const { room, seats: occupants, now, offline, busy, refresh, change } = useRoom(live);
+  const [target, setTarget] = useState<SeatInfo>();
+  const lastCheer = useRef<string | undefined>(undefined);
   const [seat, setSeat] = useState<number>();
   const [minutes, setMinutes] = useState<number>(60);
   const [popup, setPopup] = useState<Popup>();
@@ -220,8 +248,15 @@ function App() {
 
   useEffect(() => {
     if (live || !room) return;
+    const newest = room.cheers[0]?.id;
+    if (newest && newest !== lastCheer.current && last.current?.id === room.active?.id) {
+      setMessage("새 응원이 도착했어요! 받은 응원에서 확인해 보세요.");
+    }
+    lastCheer.current = newest;
     const previous = last.current;
     if (previous && !room.active) {
+      setTarget(undefined);
+      setPopup((p) => (p === "inbox" ? undefined : p));
       if (previous.endsAt <= room.now) {
         setMessage("이용 시간이 끝났어요. 영수증에 공부 시간을 기록했어요.");
         setPopup((p) => (p === "history" ? p : previous));
@@ -235,11 +270,11 @@ function App() {
     }
     last.current = room.active;
     if (room.active) setSeat(undefined);
-    else if (seat && room.occupied.includes(seat)) {
+    else if (!busy && seat && occupants?.some((s) => s.seat === seat)) {
       setSeat(undefined);
       setMessage("선택한 좌석에 다른 분이 입실했어요. 다른 자리를 골라 주세요.");
     }
-  }, [room, seat]);
+  }, [room, seat, occupants, busy]);
 
   useEffect(() => {
     if (!message) return;
@@ -259,7 +294,7 @@ function App() {
     if (!seat) {
       setShowSeatHint(true);
       setMessage("먼저 빈 좌석을 선택해 주세요.");
-      document.querySelector<HTMLElement>(".desk:enabled")?.focus();
+      document.querySelector<HTMLElement>(".desk:enabled:not(.taken)")?.focus();
       return;
     }
     try {
@@ -282,7 +317,26 @@ function App() {
       );
     }
   }
-  const full = room?.occupied.length === CAPACITY;
+  useEffect(() => {
+    if (!board) return;
+    function exit(e: KeyboardEvent) {
+      if (e.key === "Escape") location.assign("/live");
+    }
+    document.addEventListener("keydown", exit);
+    return () => document.removeEventListener("keydown", exit);
+  }, []);
+  const full = occupants?.length === CAPACITY;
+  if (board)
+    return (
+      <main className="board">
+        <SeatMap occupied={occupants} now={now} locked onSelect={choose} />
+        {offline && (
+          <div role="status" className="toast">
+            다시 연결하는 중…
+          </div>
+        )}
+      </main>
+    );
   return (
     <div className={live ? "live" : "lobby"}>
       <header>
@@ -293,10 +347,16 @@ function App() {
           </h1>
           <nav>
             {live ? (
-              <a href="/" className="nav-item">
-                <X />
-                방송 모드 종료
-              </a>
+              <>
+                <a className="nav-item board-link" href="/seats" title="좌석표만 보기 · Esc로 돌아오기">
+                  <LayoutGrid />
+                  좌석표만 보기
+                </a>
+                <a href="/" className="nav-item">
+                  <X />
+                  방송 모드 종료
+                </a>
+              </>
             ) : (
               <>
                 <a href="/live" className="nav-item broadcast" title="방송 모드" aria-label="방송 모드">
@@ -306,7 +366,12 @@ function App() {
                 <button className="nav-item" onClick={() => setPopup("history")} disabled={!room}>
                   <ReceiptText />내 영수증
                 </button>
-                <button className="guest" aria-label="게스트 정보" onClick={() => setPopup("guest")}>
+                <button
+                  className="guest"
+                  aria-label="게스트 정보"
+                  disabled={!room}
+                  onClick={() => setPopup("guest")}
+                >
                   <span className="avatar">
                     <Pixel name="cat" />
                   </span>
@@ -319,7 +384,7 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        <Banner now={now} count={room?.occupied.length} />
+        <Banner now={now} count={occupants?.length} />
         {offline && (
           <div className="offline" role="alert">
             서버 연결이 끊겼어요. 좌석 현황을 다시 확인해 주세요.<button onClick={refresh}>새로고침</button>
@@ -327,19 +392,34 @@ function App() {
         )}
         <div className="kiosk">
           <SeatMap
-            occupied={room?.occupied}
+            occupied={occupants}
+            now={now}
+            mine={active?.seat}
+            onVisit={setTarget}
             selected={selected}
             onSelect={choose}
-            locked={live || busy || !!active || offline}
+            locked={live || busy || offline || !room}
           />
           {live ? (
             <LivePanel />
           ) : active ? (
             <aside className="panel controls studying">
-              <h2>
-                <Pixel name="clock" />
-                공부 중
-              </h2>
+              <div className="study-head">
+                <h2>
+                  <Pixel name="clock" />
+                  공부 중
+                </h2>
+                <button
+                  className="inbox"
+                  onClick={() => {
+                    setMessage("");
+                    setPopup("inbox");
+                  }}
+                >
+                  <Heart size={16} fill={room.cheers.length ? "currentColor" : "none"} />
+                  받은 응원 {room.cheers.length}
+                </button>
+              </div>
               <div className="remaining">
                 <p>남은 시간</p>
                 <Digits text={countdown(active.endsAt - now)} />
@@ -417,22 +497,22 @@ function App() {
         </div>
       )}
       {popup === "history" && <History now={now} active={active} close={close} />}
-      {popup === "guest" && (
-        <Modal label="게스트 정보" close={close}>
-          <h2>
-            <Pixel name="cat" />
-            게스트 {room?.guest}
-          </h2>
-          <p>회원가입 없이 바로 입실할 수 있어요. 입실할 때마다 내 영수증에 공부 기록이 쌓여요.</p>
-          <p>
-            게스트 번호는 표시용이에요. 다른 기기나 브라우저에서는 기록을 볼 수 없고, 쿠키를 삭제하거나
-            만료되면 복구할 수 없어요.
-          </p>
-          <button className="secondary" disabled={!room} onClick={() => setPopup("history")}>
-            <ReceiptText size={18} />내 영수증 보기
-          </button>
-        </Modal>
+      {popup === "guest" && room && (
+        <GuestProfile guest={room.guest} close={close} history={() => setPopup("history")} />
       )}
+      {target && !popup && (
+        <SeatMenu
+          target={target}
+          now={now}
+          valid={!!occupants?.some((s) => s.visit === target.visit && s.seat === target.seat)}
+          close={() => setTarget(undefined)}
+          done={(text) => {
+            setTarget(undefined);
+            setMessage(text);
+          }}
+        />
+      )}
+      {popup === "inbox" && active && <Inbox cheers={room.cheers} close={close} />}
       {popup === "leave" && active && (
         <Modal label="퇴실 확인" close={close}>
           <h2>{pad(active.seat)}번 좌석에서 퇴실할까요?</h2>
@@ -451,4 +531,12 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  path === "/connect" ? (
+    <LinkDevice />
+  ) : path.startsWith("/verify/") ? (
+    <VerifyPage id={path.slice("/verify/".length)} />
+  ) : (
+    <App />
+  ),
+);

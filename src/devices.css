@@ -1,0 +1,107 @@
+.guest-profile .device-options {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.device-options button {
+  width: 100%;
+  padding: 17px 15px;
+  gap: 12px;
+  font-weight: 650;
+}
+.device-options button + button {
+  border-top: 1px solid var(--line);
+}
+.device-options button:hover {
+  background: #f7f5ff;
+}
+.device-options svg {
+  width: 20px;
+  color: var(--accent);
+}
+.device-options svg:last-child {
+  width: 17px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.device-code .device-back,
+.device-code .device-revoke,
+.device-connect a {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.device-code .device-back {
+  margin-bottom: 18px;
+}
+.device-code .device-revoke,
+.device-connect a {
+  display: flex;
+  margin: 18px auto 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  min-height: 30px;
+}
+.device-code canvas {
+  display: block;
+  margin: auto;
+  width: min(208px, 100%) !important;
+  height: auto !important;
+}
+.device-code .device-valid {
+  color: var(--accent);
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.device-code .device-status {
+  margin: 12px 0 0;
+  text-align: center;
+  color: #6341d1;
+  font-size: 0.95rem;
+}
+.device-buttons {
+  display: flex;
+  gap: 10px;
+}
+.device-code .primary,
+.device-connect .primary {
+  width: 100%;
+}
+.device-connect {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 16px;
+}
+.device-connect .panel {
+  width: min(440px, 100%);
+}
+.device-connect h1 {
+  justify-content: center;
+  margin: 0 0 32px;
+}
+.device-connect p {
+  line-height: 1.65;
+  color: #68647c;
+  margin: 18px 0;
+}
+.device-connect p[role="alert"] {
+  color: #a22a49;
+}
+.guest-profile .device-warning,
+.device-connect .device-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 0.925rem;
+  line-height: 1.55;
+  background: #fff4e7;
+  color: #81471c;
+  padding: 13px;
+  border-radius: 12px;
+}
+.device-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}

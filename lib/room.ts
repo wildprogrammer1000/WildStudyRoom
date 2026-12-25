@@ -12,11 +12,29 @@ export type Receipt = {
   leftAt: number | null;
 };
 
+export type SeatInfo = {
+  seat: number;
+  endsAt: number;
+  /** Opaque per-visit marker, not a receipt or authentication token. */
+  visit: string;
+};
+
+export type Cheer = {
+  id: string;
+  message: string;
+  sentAt: number;
+  fromSeat: number | null;
+};
+
+export type RoomEvent = { type: "room"; now: number; seats: SeatInfo[]; self?: true } | { type: "cheer" };
+
 export type RoomState = {
   now: number;
   /** Four-digit display number only. Not an identifier or session credential. */
   guest: string;
   occupied: number[];
+  seats: SeatInfo[];
+  cheers: Cheer[];
   active: Receipt | null;
 };
 

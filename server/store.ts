@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { openCheers, visitFor } from "./cheers.ts";
 import {
   CAPACITY,
   DURATIONS,
@@ -9,6 +10,7 @@ import {
   type HistoryPage,
   type Receipt,
   type RoomState,
+  type SeatInfo,
 } from "../lib/room.ts";
 
 export type Guest = { key: string; number: string };
@@ -39,6 +41,8 @@ export function openStore(path: string) {
     CREATE INDEX IF NOT EXISTS guest_history ON receipts(guest_key, started_at, id);
   `);
 
+  const cheers = openCheers(db);
+  const verify = db.prepare(`SELECT ${receiptFields} FROM receipts WHERE id = ?`);
   const expire = db.prepare(`
     UPDATE receipts SET closed_at = ends_at
     WHERE closed_at IS NULL AND ends_at <= ?
@@ -69,16 +73,29 @@ export function openStore(path: string) {
     "SELECT MIN(ends_at) AS next FROM receipts WHERE closed_at IS NULL AND ends_at > ?",
   );
 
+  function seats(rows: ReturnType<typeof current.all>): SeatInfo[] {
+    return rows.map((row) => ({
+      seat: Number(row.seat),
+      endsAt: Number(row.endsAt),
+      visit: visitFor(String(row.id)),
+    }));
+  }
+
   function readRoom(guest: Guest, now: number): RoomState {
     const rows = current.all(guest.key, now);
     const state: RoomState = {
       guest: guest.number,
       now,
       occupied: rows.map((row) => Number(row.seat)),
+      seats: seats(rows),
       active: null,
+      cheers: [],
     };
     for (const { mine, ...receipt } of rows) {
-      if (mine) state.active = receipt as Receipt;
+      if (mine) {
+        state.active = receipt as Receipt;
+        state.cheers = cheers.inbox(state.active.id);
+      }
     }
     return state;
   }
@@ -104,6 +121,7 @@ export function openStore(path: string) {
         // Never let a stale tab end a different, newer session.
         changed = leave.run(now, change.id, guest.key, now).changes;
       }
+      cheers.purge(now);
       const state = readRoom(guest, now);
       db.exec("COMMIT");
       if (changed) return state;
@@ -133,6 +151,10 @@ export function openStore(path: string) {
   }
 
   return {
+    db,
+    cheers,
+    verify: (id: string) => verify.get(id) as Receipt | undefined,
+    seats: (now: number) => seats(current.all("", now)),
     room,
     history,
     nextExpiry: (now: number) => expiry.get(now)?.next as number | null,
