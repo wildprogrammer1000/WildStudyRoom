@@ -1,7 +1,7 @@
-name: wildwebcam
+name: wildstudyroom
 services:
   web:
-    image: ghcr.io/wildprogrammer1000/wildwebcam:${IMAGE_TAG:-latest}
+    image: ghcr.io/wildprogrammer1000/wildstudyroom:${IMAGE_TAG:-latest}
     restart: unless-stopped
     init: true
     environment:

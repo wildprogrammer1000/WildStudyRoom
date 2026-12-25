@@ -289,7 +289,7 @@ function App() {
         <div className="wrap top">
           <h1>
             <img src="/favicon.svg" alt="" />
-            WildWebCam
+            야생 스터디룸
           </h1>
           <nav>
             {live ? (

@@ -6,7 +6,7 @@ const server = createRoomServer({
   databasePath: process.env.DATABASE_PATH || "./data/room.sqlite",
   publicOrigin: process.env.PUBLIC_ORIGIN,
 });
-server.listen(port, host, () => console.log(`WildWebCam listening on http://${host}:${port}`));
+server.listen(port, host, () => console.log(`WildStudyRoom listening on http://${host}:${port}`));
 
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {

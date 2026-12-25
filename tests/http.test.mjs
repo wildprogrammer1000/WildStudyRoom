@@ -10,7 +10,7 @@ const dist = mkdtempSync(join(tmpdir(), "studyroom-http-"));
 const server = createRoomServer({ databasePath: ":memory:", dist });
 let origin;
 before(async () => {
-  writeFileSync(join(dist, "index.html"), "<title>WildWebCam</title>");
+  writeFileSync(join(dist, "index.html"), "<title>야생 스터디룸</title>");
   writeFileSync(join(dist, "test.woff2"), "font");
   server.listen(Number(process.env.STUDYROOM_TEST_PORT ?? 0), "127.0.0.1");
   await once(server, "listening");
@@ -131,7 +131,7 @@ test("HTTP: health, SPA fallback, MIME and missing asset responses", async () =>
   assert.deepEqual((await call(null, "GET", null, "/healthz")).data, { ok: true });
   const page = await fetch(new URL("/live", origin));
   assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
-  assert.match(await page.text(), /WildWebCam/);
+  assert.match(await page.text(), /야생 스터디룸/);
   const font = await fetch(new URL("/test.woff2", origin));
   assert.equal(font.headers.get("content-type"), "font/woff2");
   assert.equal((await fetch(new URL("/missing.png", origin))).status, 404);

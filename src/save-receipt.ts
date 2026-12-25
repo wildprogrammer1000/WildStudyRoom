@@ -81,7 +81,7 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   const { ticket, fields } = ticketData(receipt, now);
 
   await Promise.all([
-    document.fonts.load('700 28px "Galmuri"', "WildWebCam"),
+    document.fonts.load('700 28px "Galmuri"', "야생 스터디룸"),
     document.fonts.load('700 18px "Pretendard"', "이용권 01"),
   ]);
   const canvas = document.createElement("canvas");
@@ -120,7 +120,7 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   ctx.textAlign = "center";
   ctx.fillStyle = ink;
   ctx.font = '700 28px "Galmuri", monospace';
-  ctx.fillText("WildWebCam", 220, 130);
+  ctx.fillText("야생 스터디룸", 220, 130);
   ctx.fillStyle = violet;
   ctx.font = "bold 14px monospace";
   ctx.fillText("S T U D Y   R E C E I P T", 220, 158);
@@ -145,7 +145,7 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   if (!blob) throw new Error("영수증을 저장할 수 없어요.");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `WildWebCam_${dateText(receipt.startedAt)}_${ticket}.png`;
+  link.download = `야생스터디룸_${dateText(receipt.startedAt)}_${ticket}.png`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }

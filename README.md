@@ -1,10 +1,10 @@
-# WildWebCam
+# 야생 스터디룸
 
 라이브 방송을 켜고 같은 공간에서 공부하는 **24석 온라인 독서실**입니다. 회원가입이나 카메라·마이크 권한 없이 참여할 수 있습니다.
 
 [시청자 입실](https://study.seungjuh.com/) · [방송 화면](https://study.seungjuh.com/live)
 
-![WildWebCam 좌석 키오스크](docs/kiosk.png)
+![야생 스터디룸 좌석 키오스크](docs/kiosk.png)
 
 ## 방송에서 사용하기
 
@@ -46,7 +46,7 @@ React·TypeScript 프론트와 Node.js HTTP 서버를 하나의 컨테이너로 
 
 ## 배포 및 운영
 
-[GitHub Actions](.github/workflows/image.yml)가 테스트와 타입 검사, 프론트 빌드를 거쳐 main의 Linux amd64 이미지를 `ghcr.io/wildprogrammer1000/wildwebcam`에 전체 커밋 SHA와 `latest` 태그로 게시합니다. 실제 배포는 [Compose](compose.yaml)에서 검증한 SHA로 고정합니다. 비공개 패키지라면 읽기 권한으로 GHCR에 먼저 로그인합니다.
+[GitHub Actions](.github/workflows/image.yml)가 테스트와 타입 검사, 프론트 빌드를 거쳐 main의 Linux amd64 이미지를 `ghcr.io/wildprogrammer1000/wildstudyroom`에 전체 커밋 SHA와 `latest` 태그로 게시합니다. 실제 배포는 [Compose](compose.yaml)에서 검증한 SHA로 고정합니다. 비공개 패키지라면 읽기 권한으로 GHCR에 먼저 로그인합니다.
 
 ```sh
 # compose.yaml이 있는 서버 디렉터리에서 실행
@@ -57,7 +57,7 @@ curl -f http://127.0.0.1:13500/healthz
 ```
 
 - 외부에는 Nginx만 노출합니다. [인증서 발급용 설정](deploy/acme.conf)으로 HTTP-01을 진행한 뒤 [HTTPS 설정](deploy/nginx.conf)과 [인증서 갱신 훅](deploy/renew-nginx)을 적용합니다. 다른 도메인을 쓰면 설정의 도메인·인증서 경로와 `PUBLIC_ORIGIN`도 함께 바꿉니다.
-- `wildwebcam_records` 볼륨에 기록이 유지됩니다. 볼륨 삭제 옵션을 사용하지 마세요. 백업은 SQLite의 온라인 백업 API를 사용하거나 쓰기 중지 후 WAL을 포함한 볼륨 단위로 진행합니다.
+- `wildstudyroom_records` 볼륨에 기록이 유지됩니다. 볼륨 삭제 옵션을 사용하지 마세요. 백업은 SQLite의 온라인 백업 API를 사용하거나 쓰기 중지 후 WAL을 포함한 볼륨 단위로 진행합니다.
 - 롤백 시 기존 DB 스키마와 호환되는 이전 SHA로 `IMAGE_TAG`를 변경한 뒤 다시 배포합니다.
 
 폰트: [Galmuri](public/fonts/Galmuri-LICENSE.txt) · [Pretendard](public/fonts/Pretendard-LICENSE.txt), SIL Open Font License 1.1.
