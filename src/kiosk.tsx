@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { WhiteNoiseButton } from "./white-noise";
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -20,7 +22,6 @@ import {
   type Receipt,
   type SeatInfo,
   type SeatSnapshot,
-  type StudyMode,
   visitTimes,
 } from "../lib/room";
 import { Pixel } from "./art";
@@ -146,8 +147,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
       );
     }
   }
-  async function switchMode(mode: StudyMode) {
-    if (!active || busy || offline || remaining <= 0 || resting === (mode === "rest")) return;
+  async function switchMode() {
+    if (!active || busy || offline || remaining <= 0) return;
+    const mode = resting ? "study" : "rest";
     try {
       await change("PATCH", { id: active.id, mode, expectedRevision: active.modeRevision });
     } catch (e) {
@@ -195,7 +197,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         refresh={refresh}
         navigation={
           <>
-            <a
+            <WhiteNoiseButton />
+            <Link
+              prefetch={false}
               href="/pomodoro"
               className="nav-item pom-link"
               aria-label="뽀모도로 타이머"
@@ -203,7 +207,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
             >
               <Pixel name="tomato" />
               <span>뽀모도로</span>
-            </a>
+            </Link>
             <button className="nav-item" onClick={() => setPopup("history")} disabled={!room}>
               <ReceiptText />내 영수증
             </button>
@@ -259,27 +263,20 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
               <progress max={active.minutes * 60000} value={Math.max(0, now - active.startedAt)} />
             </div>
             <div className="study-modes" role="group" aria-label="공부 및 휴식 모드">
-              {(["study", "rest"] as const).map((mode) => {
-                const isRest = mode === "rest";
-                const label = isRest ? "휴식 모드" : "공부 모드";
-                const Icon = isRest ? Coffee : BookOpen;
-                return (
-                  <button
-                    key={mode}
-                    className={mode}
-                    aria-label={label}
-                    aria-pressed={resting === isRest}
-                    disabled={busy || offline || remaining <= 0}
-                    onClick={() => switchMode(mode)}
-                  >
-                    <span>
-                      <Icon size={17} />
-                      {label}
-                    </span>
-                    <strong>{elapsedClock(times[mode])}</strong>
-                  </button>
-                );
-              })}
+              <span className="study">
+                공부 <strong>{elapsedClock(times.study)}</strong>
+              </span>
+              <span className="rest">
+                휴식 <strong>{elapsedClock(times.rest)}</strong>
+              </span>
+              <button
+                className={resting ? "secondary study" : "secondary rest"}
+                disabled={busy || offline || remaining <= 0}
+                onClick={switchMode}
+              >
+                {resting ? <BookOpen size={18} /> : <Coffee size={18} />}
+                {resting ? "공부모드 전환" : "휴식모드 전환"}
+              </button>
             </div>
             <dl className="summary">
               <div>

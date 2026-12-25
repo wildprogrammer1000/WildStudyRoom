@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { WhiteNoiseButton } from "../../src/white-noise";
 import { Brand } from "../../src/brand";
 import { ArrowLeft } from "lucide-react";
 import { Pomodoro } from "../../src/pomodoro";
@@ -13,10 +15,11 @@ export default function PomodoroPage() {
         <div className="wrap top">
           <Brand />
           <nav>
-            <a href="/" className="nav-item">
+            <WhiteNoiseButton />
+            <Link href="/" prefetch={false} className="nav-item">
               <ArrowLeft />
               스터디카페로
-            </a>
+            </Link>
           </nav>
         </div>
       </header>

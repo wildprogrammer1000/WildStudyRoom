@@ -562,43 +562,7 @@
     width: 22px;
   }
 }
-@media (max-width: 455px) {
-  .lobby .nav-item {
-    gap: 3px;
-    font-size: 0.82rem;
-  }
-  .lobby nav {
-    gap: 8px;
-  }
-  .pom-link .tomato {
-    width: 21px;
-    height: 21px;
-  }
-}
-@media (max-width: 383px) {
-  .pom-link span {
-    display: none;
-  }
-  .lobby .pom-link {
-    min-width: 30px;
-  }
-}
 @media (max-width: 355px) {
-  .lobby .top {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 62px;
-  }
-  .lobby nav {
-    gap: 7px;
-    margin-left: auto;
-  }
-  .lobby h1 img {
-    width: 28px;
-  }
-  .lobby .nav-item {
-    font-size: 0.79rem;
-  }
   .pom-page .pom-buttons .pom-start {
     font-size: 0.81rem;
   }

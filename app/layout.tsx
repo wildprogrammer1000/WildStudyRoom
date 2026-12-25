@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { WhiteNoiseProvider } from "../src/white-noise";
 import { UpdateNotice } from "../src/update-notice";
 import "../src/style.css";
 import "../src/seats.css";
@@ -9,6 +10,7 @@ import "../src/devices.css";
 import "../src/verify.css";
 import "../src/study-mode.css";
 import "../src/pomodoro.css";
+import "../src/white-noise.css";
 
 // Each SSR request gets a unique script nonce, current seat map and server time.
 export const dynamic = "force-dynamic";
@@ -24,7 +26,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko">
       <body>
-        {children}
+        <WhiteNoiseProvider>{children}</WhiteNoiseProvider>
         <UpdateNotice buildId={process.env.ROOM_BUILD_ID!} />
       </body>
     </html>
