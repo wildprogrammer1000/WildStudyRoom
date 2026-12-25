@@ -188,7 +188,7 @@ export function GuestProfile({
           <p>게스트 번호는 표시용이에요. 브라우저 쿠키를 지우기 전에 복구 QR을 저장해 두세요.</p>
           <div className="device-options">
             <button onClick={history}>
-              <ReceiptText />내 영수증 보기
+              <ReceiptText />공부 이용 내역 보기
               <ChevronRight />
             </button>
             <button onClick={() => setKind("link")}>

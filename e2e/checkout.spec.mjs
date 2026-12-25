@@ -27,7 +27,7 @@ test("early checkout shows the saved exit time on both tabs, history and the QR 
     await expect(view.locator(".paper")).not.toContainText(scheduled);
   }
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "내 영수증" }).click();
+  await page.getByRole("button", { name: "공부 이용 내역" }).click();
   await expect(page.locator(".record-date small")).toContainText("– " + actual);
   await page.locator(".record-date").click();
   await expect(ticket).toContainText("퇴실 시간" + actual);

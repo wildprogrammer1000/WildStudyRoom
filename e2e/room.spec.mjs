@@ -129,7 +129,7 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
   ]) {
     await page.setViewportSize(size);
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "내 영수증" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "공부 이용 내역" })).toBeEnabled();
     await expect(page.locator('a[href^="/live"],a[href^="/streamer"],a[href="/seats"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: /방송 모드|좌석표만 보기/ })).toHaveCount(0);
     await expect(page.locator("nav")).not.toContainText("방송");
@@ -366,7 +366,7 @@ test("study and rest clocks sync across tabs, persist and match the final ticket
   const { data } = PNG.sync.read(png);
   for (const color of ["7054e9ff", "ffb34eff"]) expect(data.includes(Buffer.from(color, "hex"))).toBe(true);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "내 영수증" }).click();
+  await page.getByRole("button", { name: "공부 이용 내역" }).click();
   await expect(page.locator(".stats")).toContainText("누적 순공시간");
   await page.locator(".record-date").click();
   await expect(chart).toHaveText(result);
@@ -400,7 +400,7 @@ test("VIP seats issue a gold receipt with a scannable PNG and matching history",
   await expect(paper).toContainText("오늘의 공부");
   expect(decode(await downloadPng(page, "이미지 저장"))).toBe(url);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "내 영수증" }).click();
+  await page.getByRole("button", { name: "공부 이용 내역" }).click();
   await page.locator(".history-list button").filter({ hasText: "VIP석" }).click();
   await expect(paper.locator(".edition-label")).toHaveText("VIP석");
   await page.goto(url);

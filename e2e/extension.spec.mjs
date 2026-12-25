@@ -90,7 +90,7 @@ test("extension previews, then syncs one visit to another tab, the broadcast and
   await expect(page.locator(".paper")).toContainText("순공시간");
   await expect(verified.locator(".verify-heading")).toContainText("이용 완료");
   await page.keyboard.press("Escape");
-  await button(page, "내 영수증").click();
+  await button(page, "공부 이용 내역").click();
   await expect(page.locator(".record-date")).toHaveCount(1);
   await page.locator(".record-date").click();
   await expect(page.locator(".receipt-code")).toHaveAttribute("href", link);

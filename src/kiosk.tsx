@@ -112,7 +112,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
       .catch(() => {
         if (ignore) return;
         setPopup(undefined);
-        setMessage("퇴실 기록을 불러오지 못했어요. 내 영수증에서 다시 확인해 주세요.");
+        setMessage("퇴실 기록을 불러오지 못했어요. 공부 이용 내역에서 다시 확인해 주세요.");
       });
     return () => {
       ignore = true;
@@ -211,7 +211,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
               <span>뽀모도로</span>
             </Link>
             <button className="nav-item" onClick={() => setPopup("history")} disabled={!room}>
-              <ReceiptText />내 영수증
+              <ReceiptText />공부 이용 내역
             </button>
             <button
               className="guest"

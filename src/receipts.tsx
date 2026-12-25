@@ -196,9 +196,9 @@ export function History({
     page.totalMs +
       (active && active.restStartedAt == null ? Math.max(0, Math.min(now, active.endsAt) - page.now) : 0);
   return (
-    <Modal kind="history" label="내 영수증" close={close}>
+    <Modal kind="history" label="공부 이용 내역" close={close}>
       <h2>
-        <ReceiptText />내 영수증
+        <ReceiptText />공부 이용 내역
       </h2>
       {failure ? (
         <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>
