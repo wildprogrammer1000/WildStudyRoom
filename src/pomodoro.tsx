@@ -19,8 +19,10 @@ import {
   createTimer,
   DEFAULT_DURATIONS,
   isTimerState,
+  phaseDurationMs,
   remaining,
   updateTimer,
+  validFirstFocus,
   type Durations,
   type Phase,
   type TimerState,
@@ -29,7 +31,7 @@ import { Pixel } from "./art";
 import { Modal } from "./receipts";
 import { pad } from "./time";
 
-const personalPhases: Record<Phase, string> = { focus: "집중", short: "짧은 휴식", long: "긴 휴식" };
+const personalPhases: Record<Phase, string> = { focus: "집중", short: "휴식" };
 const livePhases = { ...personalPhases, short: "휴식 시간" };
 type SavedTimer = { session: string; state: TimerState; open: boolean };
 
@@ -37,10 +39,23 @@ function readSaved(key: string, session: string): SavedTimer {
   const fallback = { session, state: createTimer(), open: false };
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (isTimerState(saved?.state)) {
+    // Older tabs may have saved a third phase. Keep the user's settings and
+    // completion count, but cap that break at the regular duration.
+    const state = saved?.state;
+    if (state?.durations && "long" in state.durations) {
+      const { focus, short } = state.durations;
+      state.durations = { focus, short };
+      if (state.phase === "long") {
+        state.phase = "short";
+        const budget = Math.min(state.remainingMs, short * 60_000);
+        if (state.deadline !== null) state.deadline -= state.remainingMs - budget;
+        state.remainingMs = budget;
+      }
+    }
+    if (isTimerState(state)) {
       if (saved.session === session)
-        return { session, state: advance(saved.state, Date.now()), open: saved.open === true };
-      return { ...fallback, state: createTimer(saved.state.durations) };
+        return { session, state: advance(state, Date.now()), open: saved.open === true };
+      return { ...fallback, state: createTimer(state.durations) };
     }
   } catch {
     /* Storage may be unavailable in a private browser. */
@@ -65,13 +80,20 @@ function TimerSettings({
   personal: boolean;
   state: TimerState;
   close: () => void;
-  save: (durations: Durations) => void;
+  save: (durations: Durations, firstFocusSeconds?: number) => void;
 }) {
   const phases = personal ? personalPhases : livePhases;
   const [fields, setFields] = useState(state.durations);
+  const [customStart, setCustomStart] = useState(state.firstFocusSeconds !== undefined);
+  const [minutes, setMinutes] = useState(Math.floor((state.firstFocusSeconds ?? 0) / 60));
+  const [seconds, setSeconds] = useState((state.firstFocusSeconds ?? 0) % 60);
+  const firstSeconds = minutes * 60 + seconds;
+  const validStart =
+    Number.isInteger(minutes) && seconds >= 0 && seconds < 60 && validFirstFocus(firstSeconds);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save(fields);
+    if (customStart && !validStart) return;
+    save(fields, customStart ? firstSeconds : undefined);
     close();
   }
   return (
@@ -80,7 +102,7 @@ function TimerSettings({
         {personal ? <Pixel name="tomato" /> : <Timer />}
         뽀모도로 설정
       </h2>
-      <p>집중과 휴식이 자동으로 이어져요. 집중을 4번 마치면 긴 휴식을 시작해요.</p>
+      <p>집중과 휴식을 반복해요. 다른 타이머에서 이어갈 때는 첫 집중 시간만 따로 정하세요.</p>
       <form onSubmit={submit}>
         {(Object.keys(phases) as Phase[]).map((phase) => (
           <label key={phase}>
@@ -99,15 +121,67 @@ function TimerSettings({
             </span>
           </label>
         ))}
-        <button className="pom-default" type="button" onClick={() => setFields(DEFAULT_DURATIONS)}>
+        <div className="pom-first">
+          <label>
+            <input
+              type="checkbox"
+              checked={customStart}
+              onChange={(event) => setCustomStart(event.target.checked)}
+            />
+            첫 집중 시간 따로 설정
+          </label>
+          {customStart && (
+            <>
+              <div className="pom-first-time">
+                <label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="첫 집중 시간(분)"
+                    min={0}
+                    max={120}
+                    value={minutes || ""}
+                    placeholder="0"
+                    onChange={(event) => setMinutes(Number(event.target.value))}
+                  />
+                  분
+                </label>
+                <label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="첫 집중 시간(초)"
+                    min={0}
+                    max={59}
+                    value={seconds || ""}
+                    placeholder="0"
+                    onChange={(event) => setSeconds(Number(event.target.value))}
+                  />
+                  초
+                </label>
+              </div>
+              <output>
+                {validStart
+                  ? `${formatTimer(firstSeconds * 1000)} → 휴식 ${fields.short}분 → 집중 ${fields.focus}분`
+                  : "다른 타이머에 남은 시간을 입력하세요. (1초~120분)"}
+              </output>
+            </>
+          )}
+        </div>
+        <button className="pom-default" type="button" onClick={() => {
+          setFields(DEFAULT_DURATIONS);
+          setCustomStart(false);
+          setMinutes(0);
+          setSeconds(0);
+        }}>
           기본값으로 복원
         </button>
-        <p>각 시간은 1~120분으로 설정할 수 있어요. 적용하면 타이머가 첫 집중 구간으로 돌아가요.</p>
+        <p>반복 시간은 1~120분이에요. 적용하면 완료 횟수가 초기화돼요.</p>
         <div className="dialog-actions">
           <button type="button" className="secondary" onClick={close}>
             취소
           </button>
-          <button type="submit" className="primary">
+          <button type="submit" className="primary" disabled={customStart && !validStart}>
             적용하기
           </button>
         </div>
@@ -241,14 +315,15 @@ export function Pomodoro({
   }
   const left = remaining(state, now);
   const time = formatTimer(left);
-  const next = state.phase !== "focus" ? "focus" : state.completed % 4 === 3 ? "long" : "short";
+  const next = state.phase === "focus" ? "short" : "focus";
   const running = state.deadline !== null;
-  const paused = !running && state.remainingMs < state.durations[state.phase] * 60000;
+  const durationMs = phaseDurationMs(state);
+  const paused = !running && state.remainingMs < durationMs;
   const phase = (personal ? personalPhases : livePhases)[state.phase];
-  const round = state.phase === "long" ? 4 : state.completed % 4;
+  const round = state.phase === "short" && state.completed > 0 ? ((state.completed - 1) % 4) + 1 : state.completed % 4;
   const started =
     running ||
-    state.remainingMs < state.durations[state.phase] * 60000 ||
+    state.remainingMs < durationMs ||
     state.completed > 0 ||
     state.phase !== "focus";
   return (
@@ -284,7 +359,9 @@ export function Pomodoro({
                   {paused ? " · 일시정지" : ""}
                 </span>
                 {personal ? (
-                  <span className="pom-length">{state.durations[state.phase]}분</span>
+                  <span className="pom-length">
+                    {state.firstFocusSeconds ? "첫 집중 " + formatTimer(durationMs) : state.durations[state.phase] + "분"}
+                  </span>
                 ) : (
                   <span className="pom-rounds" aria-label={`이번 세트 집중 ${round}회 완료`}>
                     {[1, 2, 3, 4].map((n) => (
@@ -307,7 +384,7 @@ export function Pomodoro({
             </div>
             {personal && (
               <div className="pom-track" aria-hidden="true">
-                <div style={{ transform: `scaleX(${left / (state.durations[state.phase] * 60000)})` }} />
+                <div style={{ transform: `scaleX(${left / durationMs})` }} />
               </div>
             )}
             {!preview && (
@@ -318,11 +395,7 @@ export function Pomodoro({
                   onClick={() => action(running ? "pause" : "start")}
                 >
                   {running ? <Pause /> : <Play />}
-                  {running
-                    ? "일시정지"
-                    : state.remainingMs === state.durations[state.phase] * 60000
-                      ? "시작"
-                      : "이어하기"}
+                  {running ? "일시정지" : paused ? "이어하기" : "시작"}
                 </button>
                 <button
                   aria-label="현재 구간 초기화"
@@ -386,7 +459,7 @@ export function Pomodoro({
           personal={personal}
           state={state}
           close={() => setSettings(false)}
-          save={(durations) => change({ ...saved, state: createTimer(durations) })}
+          save={(durations, firstSeconds) => change({ ...saved, state: createTimer(durations, firstSeconds) })}
         />
       )}
     </>

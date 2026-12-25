@@ -1,11 +1,13 @@
-export type Phase = "focus" | "short" | "long";
+export type Phase = "focus" | "short";
 export type Durations = Record<Phase, number>;
-export const DEFAULT_DURATIONS: Durations = { focus: 25, short: 5, long: 15 };
+export const DEFAULT_DURATIONS: Durations = { focus: 25, short: 5 };
 
 export type TimerState = {
   phase: Phase;
   completed: number;
   durations: Durations;
+  /** Present only until the first focus ends or is skipped. */
+  firstFocusSeconds?: number;
   /** Time left when paused, or the budget at the last start/transition. */
   remainingMs: number;
   /** Absolute timestamp, so background tabs do not need to tick. */
@@ -14,36 +16,52 @@ export type TimerState = {
 
 const minute = 60_000;
 
+export function validFirstFocus(seconds: number) {
+  return Number.isInteger(seconds) && seconds >= 1 && seconds <= 120 * 60;
+}
+
+export function phaseDurationMs(state: TimerState) {
+  return state.firstFocusSeconds === undefined
+    ? state.durations[state.phase] * minute
+    : state.firstFocusSeconds * 1000;
+}
+
 function validDurations(value: unknown): value is Durations {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const { focus, short, long } = value as Partial<Durations>;
-  return [focus, short, long].every(
+  const { focus, short } = value as Partial<Durations>;
+  return [focus, short].every(
     (n) => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 120,
   );
 }
 
 export function isTimerState(value: unknown): value is TimerState {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const { phase, completed, durations, remainingMs, deadline } = value as TimerState;
+  const state = value as TimerState;
+  const { phase, completed, durations, firstFocusSeconds, remainingMs, deadline } = state;
   return (
-    (phase === "focus" || phase === "short" || phase === "long") &&
+    (phase === "focus" || phase === "short") &&
     validDurations(durations) &&
     Number.isSafeInteger(completed) &&
     completed >= 0 &&
+    (firstFocusSeconds === undefined ||
+      (phase === "focus" && completed === 0 && validFirstFocus(firstFocusSeconds))) &&
     Number.isSafeInteger(remainingMs) &&
     remainingMs > 0 &&
-    remainingMs <= durations[phase] * minute &&
+    remainingMs <= phaseDurationMs(state) &&
     (deadline === null || (Number.isSafeInteger(deadline) && deadline > 0))
   );
 }
 
-export function createTimer(durations: Durations = DEFAULT_DURATIONS): TimerState {
+export function createTimer(durations: Durations = DEFAULT_DURATIONS, firstFocusSeconds?: number): TimerState {
   if (!validDurations(durations)) throw new RangeError("각 시간은 1~120분 사이의 정수여야 해요.");
+  if (firstFocusSeconds !== undefined && !validFirstFocus(firstFocusSeconds))
+    throw new RangeError("첫 집중 시간은 1초부터 120분까지 설정할 수 있어요.");
   return {
     phase: "focus",
     completed: 0,
     durations: { ...durations },
-    remainingMs: durations.focus * minute,
+    firstFocusSeconds,
+    remainingMs: (firstFocusSeconds ?? durations.focus * 60) * 1000,
     deadline: null,
   };
 }
@@ -56,21 +74,16 @@ export function remaining(state: TimerState, nowMs: number): number {
 export function advance(state: TimerState, nowMs: number): TimerState {
   if (state.deadline === null || nowMs < state.deadline) return state;
 
-  // From any phase boundary, eight transitions always include four focus
-  // periods, three short breaks and one long break. Jump whole cycles first.
+  // Each full cycle contains one focus and one break, from either boundary.
   const { durations } = state;
-  const cycleMs = (4 * durations.focus + 3 * durations.short + durations.long) * minute;
+  const cycleMs = (durations.focus + durations.short) * minute;
   const cycles = Math.floor((nowMs - state.deadline) / cycleMs);
-  let completed = state.completed + cycles * 4;
+  let completed = state.completed + cycles;
   let deadline = state.deadline + cycles * cycleMs;
   let phase = state.phase;
   do {
-    if (phase === "focus") {
-      completed++;
-      phase = completed % 4 === 0 ? "long" : "short";
-    } else {
-      phase = "focus";
-    }
+    if (phase === "focus") completed++;
+    phase = phase === "focus" ? "short" : "focus";
     deadline += durations[phase] * minute;
   } while (deadline <= nowMs);
   return { phase, completed, durations, remainingMs: durations[phase] * minute, deadline };
@@ -90,11 +103,17 @@ export function updateTimer(
     case "pause":
       return running ? { ...current, deadline: null, remainingMs: remaining(current, nowMs) } : current;
     case "reset":
-      return { ...current, deadline: null, remainingMs: current.durations[current.phase] * minute };
+      return { ...current, deadline: null, remainingMs: phaseDurationMs(current) };
     case "skip": {
       const phase = current.phase === "focus" ? "short" : "focus";
       const remainingMs = current.durations[phase] * minute;
-      return { ...current, phase, remainingMs, deadline: running ? nowMs + remainingMs : null };
+      return {
+        ...current,
+        firstFocusSeconds: undefined,
+        phase,
+        remainingMs,
+        deadline: running ? nowMs + remainingMs : null,
+      };
     }
   }
 }

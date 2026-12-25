@@ -1,5 +1,6 @@
 "use client";
 
+import { Brand } from "./brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, DoorOpen, ReceiptText } from "lucide-react";
 import type { Receipt } from "../lib/room";
@@ -75,9 +76,7 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
     <main className="verify-page">
       <article className="verification">
         <div className="verify-sky">
-          <h1>
-            <img src="/favicon.svg" alt="" /> 야생 스터디룸
-          </h1>
+          <Brand />
           <p>STUDY RECEIPT</p>
         </div>
         <div className="verify-content">
@@ -128,14 +127,14 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
             <p role="status">영수증을 확인하고 있어요.</p>
           ) : (
             <p className="verify-note">
-              서버에 기록된 스터디룸 이용 시간이에요.
+              서버에 기록된 스터디카페 이용 시간이에요.
               <br />
               실제 집중 시간을 측정한 값은 아니에요.
             </p>
           )}
           <a href="/" className="primary">
             <DoorOpen size={21} />
-            스터디룸 입장하기
+            스터디카페 입장하기
           </a>
         </div>
       </article>

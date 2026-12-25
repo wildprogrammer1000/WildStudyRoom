@@ -73,7 +73,7 @@ export function createRoomServer(options: ServerOptions) {
       if (error instanceof URIError) return json(res, 400, { error: "잘못된 주소예요." });
       console.error("Study room request failed", error instanceof Error ? error.name : "unknown");
       if (!res.headersSent)
-        json(res, 503, { error: "스터디룸에 연결할 수 없어요. 잠시 후 다시 시도해 주세요." });
+        json(res, 503, { error: "스터디카페에 연결할 수 없어요. 잠시 후 다시 시도해 주세요." });
       else res.destroy();
     }
   });

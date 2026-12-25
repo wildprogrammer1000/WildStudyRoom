@@ -1,5 +1,6 @@
 "use client";
 
+import { Brand } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -90,7 +91,7 @@ function PrivateCode({ kind, back }: { kind: Kind; back: () => void }) {
   function save() {
     if (!qr.current || !grant) return;
     const anchor = document.createElement("a");
-    anchor.download = `야생스터디룸_개인복구QR_공유금지_${dateText(grant.now)}.png`;
+    anchor.download = `야생스터디카페_개인복구QR_공유금지_${dateText(grant.now)}.png`;
     anchor.href = qr.current.toDataURL("image/png");
     anchor.click();
   }
@@ -235,10 +236,7 @@ export function LinkDevice() {
   return (
     <main className="device-connect">
       <section className="panel">
-        <h1>
-          <img src="/favicon.svg" alt="" />
-          야생 스터디룸
-        </h1>
+        <Brand />
         {code === undefined ? (
           <p role="status">개인 QR을 확인하고 있어요.</p>
         ) : code ? (
@@ -260,7 +258,7 @@ export function LinkDevice() {
           <p>개인 QR을 다시 스캔하거나 유효한 연결 링크를 열어 주세요.</p>
         )}
         {error && <p role="alert">{error}</p>}
-        <a href="/">스터디룸으로 돌아가기</a>
+        <a href="/">스터디카페로 돌아가기</a>
       </section>
     </main>
   );

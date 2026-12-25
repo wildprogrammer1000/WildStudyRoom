@@ -1,3 +1,4 @@
+import { Brand } from "../../src/brand";
 import { ArrowLeft } from "lucide-react";
 import { Pomodoro } from "../../src/pomodoro";
 import { Pixel } from "../../src/art";
@@ -10,14 +11,11 @@ export default function PomodoroPage() {
     <div className="pom-page">
       <header>
         <div className="wrap top">
-          <h1>
-            <img src="/favicon.svg" alt="" />
-            야생 스터디룸
-          </h1>
+          <Brand />
           <nav>
             <a href="/" className="nav-item">
               <ArrowLeft />
-              스터디룸으로
+              스터디카페로
             </a>
           </nav>
         </div>

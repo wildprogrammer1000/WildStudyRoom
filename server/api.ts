@@ -107,7 +107,7 @@ export async function api(
   if (!reading) {
     const origin = publicOrigin ?? `http://${req.headers.host}`;
     if (req.headers.origin && req.headers.origin !== origin) {
-      return fail(403, "스터디룸 화면에서 다시 시도해 주세요.");
+      return fail(403, "스터디카페 화면에서 다시 시도해 주세요.");
     }
     if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
       return fail(415, "잘못된 요청 형식이에요.");

@@ -24,11 +24,11 @@ test("streamer timer follows real deadlines and restores across reload without a
   await expect(page.locator(".pom-switch")).toContainText("휴식 시간 04:59");
   await page.locator(".pom-switch").click();
   await at(115 * 60 + 60);
-  await expect(page.locator(".pom-phase")).toHaveText("긴 휴식");
-  await expect(timer).toHaveText("15:00");
+  await expect(page.locator(".pom-phase")).toHaveText("휴식 시간");
+  await expect(timer).toHaveText("05:00");
   await expect(page.locator(".pom-rounds .filled")).toHaveCount(4);
   await page.reload();
-  await expect(timer).toHaveText("15:00");
+  await expect(timer).toHaveText("05:00");
   await page.getByRole("button", { name: "다음 구간" }).click();
   await expect(timer).toHaveText("25:00");
   await page.getByRole("button", { name: "현재 구간 초기화" }).click();
@@ -50,6 +50,8 @@ test("the personal page works before check-in, persists, and never exposes strea
   await expect(page).toHaveURL(/\/pomodoro$/);
   await expect(page.locator('a[href^="/live"], .desk, .pom-switch')).toHaveCount(0);
   await page.getByRole("button", { name: "뽀모도로 설정" }).click();
+  await expect(page.getByRole("spinbutton")).toHaveCount(2);
+  await expect(page.getByLabel("휴식 시간(분)", { exact: true })).toHaveValue("5");
   await page.getByLabel("집중 시간(분)", { exact: true }).fill("120");
   await page.getByText("적용하기").click();
   await expect(page.getByRole("timer")).toHaveText("120:00");
@@ -72,7 +74,7 @@ test("the personal page works before check-in, persists, and never exposes strea
   await page.locator(".pom-start").click();
   await page.reload();
   await expect(page.locator(".pom-start")).toHaveText("일시정지");
-  await page.getByRole("link", { name: "스터디룸으로" }).click();
+  await page.getByRole("link", { name: "스터디카페로" }).click();
   await expect(page.locator(".enter")).toBeEnabled();
   await page.locator(".desk").nth(20).click();
   await page.locator(".enter").click();
@@ -252,4 +254,60 @@ test("chroma keys follow the preview and OBS URL, and changing color keeps the t
   await page.getByRole("button", { name: "투명" }).click();
   await copy.click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+});
+
+test("a saved legacy break uses the configured regular break without losing progress", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("wild-studyroom:pomodoro:personal", JSON.stringify({
+      session: "personal",
+      state: {
+        phase: "long",
+        completed: 4,
+        durations: { focus: 40, short: 7, long: 15 },
+        remainingMs: 15 * 60_000,
+        deadline: null,
+      },
+    }));
+  });
+  await page.goto("/pomodoro");
+  await expect(page.getByRole("timer")).toHaveText("07:00");
+  await expect(page.locator(".pom-summary")).toContainText("집중 완료 4회");
+  await page.getByRole("button", { name: "다음 구간" }).click();
+  await expect(page.getByRole("timer")).toHaveText("40:00");
+  await expect(page.locator(".pom-summary")).toContainText("휴식 7분");
+});
+
+test("one-off minutes and seconds lead into the normal break and repeating focus", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const start = Date.now();
+  const at = (seconds) => page.clock.setFixedTime(new Date(start + seconds * 1000));
+  await at(0);
+  await page.goto("/pomodoro");
+  await page.getByRole("button", { name: "뽀모도로 설정" }).click();
+  await page.getByLabel("첫 집중 시간 따로 설정").check();
+  const apply = page.getByRole("button", { name: "적용하기" });
+  await expect(apply).toBeDisabled();
+  await page.getByLabel("첫 집중 시간(초)").fill("30");
+  await expect(apply).toBeEnabled();
+  await page.getByLabel("첫 집중 시간(분)").fill("120");
+  await expect(apply).toBeDisabled();
+  await page.getByLabel("첫 집중 시간(분)").fill("12");
+  await page.getByLabel("집중 시간(분)", { exact: true }).fill("40");
+  await page.getByLabel("휴식 시간(분)").fill("7");
+  await apply.click();
+  const timer = page.getByRole("timer");
+  await expect(timer).toHaveText("12:30");
+  await expect(page.locator(".pom-start")).toHaveText("시작");
+  await page.locator(".pom-start").click();
+  await at(30);
+  await page.reload();
+  await expect(timer).toHaveText("12:00");
+  await at(750);
+  await expect(timer).toHaveText("07:00");
+  await expect(page.locator(".pom-phase")).toHaveText("휴식");
+  await at(750 + 420);
+  await expect(timer).toHaveText("40:00");
+  await expect(page.locator(".pom-phase")).toHaveText("집중");
+  await page.getByRole("button", { name: "뽀모도로 설정" }).click();
+  await expect(page.getByLabel("첫 집중 시간 따로 설정")).not.toBeChecked();
 });

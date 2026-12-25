@@ -81,8 +81,8 @@ export function Ticket({
       )}
       <div className="paper">
         <Pixel name="cat" />
-        <h2>야생 스터디룸</h2>
-        <div className="subtitle">STUDY RECEIPT</div>
+        <h2>야생</h2>
+        <div className="subtitle">온라인 스터디카페 · 공부 영수증</div>
         <dl>
           {fields.map(([label, value]) => (
             <div key={label}>

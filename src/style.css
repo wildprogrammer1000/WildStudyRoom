@@ -125,6 +125,34 @@ h1 {
 h1 img {
   width: 45px;
 }
+.brand > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.brand small {
+  border-left: 1px solid #aaa2c980;
+  padding-left: 12px;
+  font: 650 max(0.875rem, 0.56em)/1.15 Pretendard, sans-serif;
+  letter-spacing: -0.02em;
+  color: #635882;
+}
+.verify-sky .brand small {
+  color: #ede9ff;
+}
+@media (max-width: 780px) {
+  .brand > span {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .brand small {
+    border: 0;
+    padding: 0;
+    font-size: 0.7rem;
+  }
+}
 h2 {
   gap: 10px;
   font-size: 1.24rem;
@@ -692,8 +720,7 @@ dialog .secondary {
   font-size: 1.5rem;
 }
 .subtitle {
-  font: bold 0.85rem monospace;
-  letter-spacing: 3px;
+  font: 700 0.875rem Pretendard, sans-serif;
   color: var(--accent);
 }
 .paper dl {

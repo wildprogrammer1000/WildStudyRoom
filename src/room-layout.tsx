@@ -1,3 +1,4 @@
+import { Brand } from "./brand";
 import type { ReactNode } from "react";
 import { CalendarDays, Check, DoorOpen } from "lucide-react";
 import { CAPACITY, type SeatInfo } from "../lib/room";
@@ -41,7 +42,7 @@ function Banner({ now, count, streamer }: { now: number; count?: number; streame
     </>
   );
   return (
-    <section className="banner" aria-label="스터디룸 시계">
+    <section className="banner" aria-label="스터디카페 시계">
       {streamer ? <Pomodoro view="banner">{clockContent}</Pomodoro> : clockContent}
       <FullscreenButton />
     </section>
@@ -183,10 +184,7 @@ export function RoomLayout({
     <div className={streamer ? "live" : "lobby"}>
       <header>
         <div className="wrap top">
-          <h1>
-            <img src="/favicon.svg" alt="" />
-            야생 스터디룸
-          </h1>
+          <Brand />
           <nav>{navigation}</nav>
         </div>
       </header>

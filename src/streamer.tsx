@@ -163,7 +163,7 @@ function LivePanel() {
           level="M"
           marginSize={3}
           fgColor="#282441"
-          title="스터디룸 입장 QR 코드"
+          title="온라인 스터디카페 야생 입장 QR 코드"
         />
       ) : (
         <svg aria-hidden="true" width={202} height={202} visibility="hidden" />

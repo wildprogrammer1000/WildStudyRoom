@@ -46,7 +46,8 @@ test.describe("server-rendered pages without JavaScript", () => {
     const kiosk = await page.goto("/");
     expect(kiosk.status()).toBe(200);
     expect(kiosk.headers()["content-security-policy"]).toContain("default-src 'self'");
-    await expect(page.locator("h1")).toContainText("야생 스터디룸");
+    await expect(page).toHaveTitle("야생 | 온라인 스터디카페");
+    await expect(page.locator("h1")).toHaveText("야생 온라인 스터디카페");
     await expect(page.locator(".desk")).toHaveCount(24);
     await expect(page.locator(".enter")).toHaveText("입실하기");
     for (const file of ["Galmuri11-Bold.woff2", "Pretendard.woff2"]) {
