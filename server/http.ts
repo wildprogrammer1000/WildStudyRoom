@@ -1,54 +1,18 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile, realpath } from "node:fs/promises";
-import { extname, resolve, sep } from "node:path";
+import { randomBytes } from "node:crypto";
 import { previousSource } from "../lib/streamer.ts";
 import { api, identify, json } from "./api.ts";
 import { roomEvents } from "./events.ts";
 import { openStore } from "./store.ts";
 
-const types: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json",
-  ".webmanifest": "application/manifest+json",
-  ".svg": "image/svg+xml",
-  ".txt": "text/plain; charset=utf-8",
-  ".webp": "image/webp",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".avif": "image/avif",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".woff": "font/woff",
+type ServerOptions = {
+  databasePath: string;
+  publicOrigin?: string;
+  dev?: boolean;
+  frontend?: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 };
 
-async function serveFile(req: IncomingMessage, res: ServerResponse, path: string, root: string) {
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    res.writeHead(405, { Allow: "GET, HEAD" }).end();
-    return;
-  }
-  root = await realpath(root).catch(() => root);
-  const file = extname(path) ? path : "/index.html";
-  const type = types[extname(file).toLowerCase()];
-  const target = resolve(root, "." + file);
-  const source = type && target.startsWith(root + sep) && (await realpath(target).catch(() => ""));
-  const body = source && source.startsWith(root + sep) && (await readFile(source).catch(() => null));
-  if (!body) {
-    res.writeHead(404).end("Not found");
-    return;
-  }
-  res.writeHead(200, {
-    "Content-Type": type,
-    "Content-Length": body.length,
-    "Cache-Control": file.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
-  });
-  res.end(req.method === "HEAD" ? undefined : body);
-}
-
-export function createRoomServer(options: { databasePath: string; publicOrigin?: string; dist?: string }) {
-  const root = resolve(options.dist ?? "dist");
+export function createRoomServer(options: ServerOptions) {
   const origin = options.publicOrigin ? new URL(options.publicOrigin) : undefined;
   if (
     origin &&
@@ -64,21 +28,21 @@ export function createRoomServer(options: { databasePath: string; publicOrigin?:
   const store = openStore(options.databasePath);
   const events = roomEvents(store);
   const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
-    res.setHeader(
-      "Content-Security-Policy",
-      [
-        "default-src 'self'",
-        origin
-          ? `connect-src 'self' ${origin.protocol === "https:" ? "wss" : "ws"}://${origin.host}`
-          : "connect-src 'self'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "frame-ancestors 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "form-action 'self'",
-      ].join("; "),
-    );
+    const nonce = randomBytes(18).toString("base64");
+    const policy = [
+      "default-src 'self'",
+      `script-src 'self' 'nonce-${nonce}'${options.dev ? " 'unsafe-eval'" : ""}`,
+      origin
+        ? `connect-src 'self' ${origin.protocol === "https:" ? "wss" : "ws"}://${origin.host}`
+        : "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "form-action 'self'",
+    ].join("; ");
+    res.setHeader("Content-Security-Policy", policy);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
@@ -100,7 +64,10 @@ export function createRoomServer(options: { databasePath: string; publicOrigin?:
       if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
         return await api(req, res, url, store, events, origin?.origin);
       }
-      await serveFile(req, res, decodeURIComponent(url.pathname), root);
+      if (!options.frontend) return json(res, 404, { error: "Not found" });
+      // App Router reads the nonce from the request policy when rendering scripts.
+      req.headers["content-security-policy"] = policy;
+      await options.frontend(req, res);
     } catch (error) {
       if (error instanceof URIError) return json(res, 400, { error: "잘못된 주소예요." });
       console.error("Study room request failed", error instanceof Error ? error.name : "unknown");
@@ -113,6 +80,8 @@ export function createRoomServer(options: { databasePath: string; publicOrigin?:
     socket.on("error", () => socket.destroy());
     try {
       const url = URL.parse(req.url ?? "/", "http://localhost");
+      // Next attaches its own upgrade handler for the development HMR socket.
+      if (options.dev && url?.pathname.startsWith("/_next/")) return;
       if (url?.pathname !== "/api/ws") {
         socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
         return;

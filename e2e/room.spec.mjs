@@ -17,8 +17,104 @@ async function downloadPng(page, name) {
   return readFile(await file.path());
 }
 
-test("streamer controls are separate from desktop and mobile guest navigation", async ({ page, baseURL }) => {
-  for (const size of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+// A page can look correct after React discards the server markup and re-renders.
+// Check for that recovery path as well as uncaught browser and CSP errors.
+function watchClient(...pages) {
+  const errors = [];
+  for (const page of pages) {
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (event) => {
+      if (
+        event.type() === "error" &&
+        /hydrat|Minified React error|content security policy/i.test(event.text())
+      ) {
+        errors.push(event.text());
+      }
+    });
+  }
+  return errors;
+}
+
+test.describe("server-rendered pages without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the kiosk and streamer routes serve seat markup, fonts and security headers", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const kiosk = await page.goto("/");
+    expect(kiosk.status()).toBe(200);
+    expect(kiosk.headers()["content-security-policy"]).toContain("default-src 'self'");
+    await expect(page.locator("h1")).toContainText("야생 스터디룸");
+    await expect(page.locator(".desk")).toHaveCount(24);
+    await expect(page.locator(".enter")).toHaveText("입실하기");
+    for (const file of ["Galmuri11-Bold.woff2", "Pretendard.woff2"]) {
+      const font = await request.get("/fonts/" + file);
+      expect(font.status()).toBe(200);
+      expect(font.headers()["content-type"]).toContain("font/woff2");
+    }
+
+    for (const [old, current] of [
+      ["/live", "/streamer"],
+      ["/seats", "/streamer/seats"],
+    ]) {
+      const query = "?source=obs&layout=16%3A9";
+      const redirect = await request.get(old + query, { maxRedirects: 0 });
+      expect(redirect.status()).toBe(308);
+      expect(new URL(redirect.headers().location, baseURL).href).toBe(baseURL + current + query);
+      const response = await page.goto(current);
+      expect(response.status()).toBe(200);
+      expect(response.headers()["x-robots-tag"]).toContain("noindex");
+      await expect(page.locator(".desk")).toHaveCount(24);
+      await expect(page.locator(".guest,.inbox,.controls")).toHaveCount(0);
+    }
+    expect((await request.get("/missing-page")).status()).toBe(404);
+    expect((await request.get("/missing.png")).status()).toBe(404);
+  });
+
+  test("a receipt link renders the current visit and reflects checkout without client fetches", async ({
+    request,
+    page,
+    baseURL,
+  }) => {
+    // The API request fixture owns the guest cookie; the public viewer does not.
+    const headers = { Origin: baseURL };
+    expect((await request.get("/api/room")).status()).toBe(200);
+    const entry = await request.post("/api/room", { headers, data: { seat: 17, minutes: 90 } });
+    expect(entry.status()).toBe(200);
+    const { active } = await entry.json();
+    const url = "/verify/" + active.id;
+    try {
+      const response = await page.goto(url);
+      expect(response.status()).toBe(200);
+      expect(response.headers()["x-robots-tag"]).toContain("noindex");
+      await expect(page.locator(".verify-heading span")).toHaveText("공부 중");
+      await expect(page.locator(".verify-content dl")).toContainText("17번");
+      await expect(page.locator(".verify-content dl")).toContainText("1시간 30분");
+      await expect(page.locator(".verify-content dl")).toContainText("퇴실 예정");
+      await expect(page.locator(".verify-footer")).toContainText(active.id.slice(0, 8).toUpperCase());
+    } finally {
+      const exit = await request.delete("/api/room", { headers, data: { id: active.id } });
+      expect(exit.status()).toBe(200);
+    }
+    await page.reload();
+    await expect(page.locator(".verify-heading span")).toHaveText("이용 완료");
+    await expect(page.locator(".verify-content dl")).toContainText("퇴실 시간");
+    await expect(page.locator(".verify-time")).toContainText("총 이용 시간");
+    expect(await page.context().cookies()).toHaveLength(0);
+  });
+});
+
+test("streamer controls are separate from desktop and mobile guest navigation", async ({
+  page,
+  baseURL,
+}) => {
+  const errors = watchClient(page);
+  for (const size of [
+    { width: 1366, height: 768 },
+    { width: 390, height: 844 },
+  ]) {
     await page.setViewportSize(size);
     await page.goto("/");
     await expect(page.getByRole("button", { name: "내 영수증" })).toBeEnabled();
@@ -42,10 +138,13 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
   await switchView.click();
   await expect(page).toHaveURL(baseURL + "/streamer/seats");
   await expect(page.locator(".desk")).toHaveCount(24);
+  // The 24 desk elements already exist on the server; wait for the client subscription.
+  await expect(page.locator(".count")).toHaveText(/\d+ \/ 24석 남음/);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(baseURL + "/streamer");
   await expect(switchView).toBeVisible();
   expect([...new Set(requests)]).toEqual(["/api/seats"]);
+  expect(errors).toEqual([]);
 });
 
 test("seat board, personal message, receipt QR and public record follow one visit", async ({
@@ -56,6 +155,7 @@ test("seat board, personal message, receipt QR and public record follow one visi
   const board = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const visitor = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
   const viewer = await browser.newPage({ viewport: { width: 375, height: 810 } });
+  const errors = watchClient(page, board, visitor, viewer);
   const frames = [];
   board.on("websocket", (ws) => ws.on("framereceived", ({ payload }) => frames.push(JSON.parse(payload))));
   await board.goto("/streamer");
@@ -71,7 +171,7 @@ test("seat board, personal message, receipt QR and public record follow one visi
   await expect(board.locator(".desk.taken time")).toHaveText(/^.*\d\d:\d\d$/, { timeout: 2500 });
   await expect(page.locator(".desk.chosen time")).toHaveCount(1);
   const link = await page.locator(".receipt-code").getAttribute("href");
-  expect(link).toMatch(/^http:\/\/127\.0\.0\.1:14679\/verify\//);
+  expect(link.startsWith(baseURL + "/verify/")).toBe(true);
   await page.evaluate(() => document.fonts.ready);
   expect(decode(await page.locator(".receipt-code").screenshot())).toBe(link);
   expect(decode(await downloadPng(page, "이미지 저장"))).toBe(link);
@@ -102,6 +202,7 @@ test("seat board, personal message, receipt QR and public record follow one visi
   expect(frames.every((f) => f.type === "room")).toBeTruthy();
   expect(JSON.stringify(frames)).not.toContain(cheer);
   await Promise.all([board.close(), visitor.close(), viewer.close()]);
+  expect(errors).toEqual([]);
 });
 
 test("device QR and saved backup QR open the same guest once, without silent login", async ({
@@ -109,6 +210,7 @@ test("device QR and saved backup QR open the same guest once, without silent log
   browser,
   baseURL,
 }) => {
+  const errors = watchClient(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.locator(".desk").nth(4).click();
@@ -127,15 +229,18 @@ test("device QR and saved backup QR open the same guest once, without silent log
     await page.keyboard.press("Escape");
     for (const repeat of [false, true]) {
       const device = await browser.newPage();
+      const deviceErrors = watchClient(device);
       await device.goto(url);
       await expect(device).toHaveURL(baseURL + "/connect");
       await device.getByText(recovery ? "기록 복구하기" : "이 기기 연결하기").click();
-      if (repeat) await expect(device.getByRole("alert")).toContainText("이미 사용");
+      if (repeat) await expect(device.locator("main").getByRole("alert")).toContainText("이미 사용");
       else await expect(device.locator(".desk.chosen")).toContainText("05");
       await device.close();
+      expect(deviceErrors).toEqual([]);
     }
   }
   await page.getByText("퇴실하기").click();
   await page.locator("dialog").getByText("퇴실하기").click();
   await expect(page.locator(".paper")).toContainText("공부 시간");
+  expect(errors).toEqual([]);
 });

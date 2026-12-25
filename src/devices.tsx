@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -14,7 +16,6 @@ import { Pixel } from "./art";
 import { Modal } from "./receipts";
 import { countdown, dateText } from "./time";
 import { request } from "./use-room";
-import "./devices.css";
 
 type Kind = "link" | "recovery";
 type Grant = { kind: Kind; token: string; now: number; expiresAt: number };
@@ -207,13 +208,16 @@ export function GuestProfile({
 }
 
 export function LinkDevice() {
-  const [code] = useState(() => /^#(link|recovery):([A-Za-z0-9_-]{43})$/.exec(location.hash));
+  const [code, setCode] = useState<RegExpExecArray | null>();
   const recovery = code?.[1] === "recovery";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    // Prevent recovery credentials from staying in history or the address bar.
-    window.history.replaceState(null, "", "/connect");
+    // Fragments are client-only. Keep the captured value across Strict Mode's
+    // effect replay, after removing the credential from the address bar.
+    const match = /^#(link|recovery):([A-Za-z0-9_-]{43})$/.exec(window.location.hash);
+    setCode((previous) => (previous === undefined ? match : previous));
+    window.history.replaceState(window.history.state, "", "/connect");
   }, []);
   async function redeem() {
     if (!code) return;
@@ -235,7 +239,9 @@ export function LinkDevice() {
           <img src="/favicon.svg" alt="" />
           야생 스터디룸
         </h1>
-        {code ? (
+        {code === undefined ? (
+          <p role="status">개인 QR을 확인하고 있어요.</p>
+        ) : code ? (
           <>
             <h2>{recovery ? "공부 기록을 복구할까요?" : "이 기기를 연결할까요?"}</h2>
             <p>

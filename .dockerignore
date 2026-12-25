@@ -4,8 +4,8 @@
 !server
 !src
 !tests
-!index.html
+!app
 !tsconfig.json
-!vite.config.ts
+!next.config.mjs
 !package.json
 !package-lock.json

@@ -32,24 +32,35 @@
 
 ## 로컬 실행
 
-Node.js 24 권장(최소 22.18). 별도 DB 설치나 환경변수 없이 시작합니다.
+Node.js 24 권장(최소 22.18). 커스텀 서버가 Next.js와 기존 API·WebSocket을 같은 포트에서 실행합니다. 별도 DB 설치는 필요 없습니다.
 
 ```sh
 npm ci
+npm run dev
+```
+
+- 개발: [키오스크](http://127.0.0.1:5173/) · [스트리머](http://127.0.0.1:5173/streamer) · [좌석표](http://127.0.0.1:5173/streamer/seats) · [상태 확인](http://127.0.0.1:5173/healthz)
+- 기존 수동 검증용 DB로 이어서 실행하려면 `DATABASE_PATH=./data/manual.sqlite npm run dev`를 사용합니다. DB 기본값은 `./data/room.sqlite`입니다.
+- 프론트 변경은 Fast Refresh로 반영됩니다. Node.js 서버 코드 변경 시 개발 서버를 재시작합니다. `next dev`나 `next start`만 실행하면 기존 API와 실시간 통신을 사용할 수 없습니다.
+- 기본 호스트는 `127.0.0.1`, 포트는 개발 5173, 빌드 실행 시 13500입니다. `HOST`, `PORT`, `DATABASE_PATH`로 조정할 수 있습니다. 운영에서는 `PUBLIC_ORIGIN`을 외부 HTTPS 주소로 지정해 Secure 쿠키와 Origin 검사를 적용합니다.
+
+### 검증 및 빌드 실행
+
+```sh
 npx playwright install chromium --only-shell
 npm run check
 npm start
 ```
 
-- [키오스크](http://127.0.0.1:13500) · [방송 모드](http://127.0.0.1:13500/streamer) · [서버 상태](http://127.0.0.1:13500/healthz)
-- 프론트 개발 시 API 서버를 켜 둔 상태로 별도 터미널에서 `npm run dev`를 실행합니다. Vite가 `/api`를 13500번 포트로 프록시합니다.
-- `HOST`, `PORT`, `DATABASE_PATH` 기본값은 각각 `127.0.0.1`, `13500`, `./data/room.sqlite`입니다. 배포 시 `PUBLIC_ORIGIN`에 외부 HTTPS 주소를 지정하면 Secure 호스트 전용 쿠키와 쓰기 요청의 Origin 검사가 적용됩니다.
-
-`npm run check`는 서버 테스트, 타입 검사·빌드, 독립된 메모리 DB와 Chromium을 쓰는 브라우저 통합 테스트, Compose 설정 검사를 순서대로 실행합니다. 테스트용 포트는 14679이며 운영 기록을 사용하지 않습니다.
+`npm run check`는 서버 테스트, Next.js 타입 검사·빌드, 독립된 메모리 DB를 쓰는 Chromium 통합 테스트, Compose 설정 검사를 순서대로 실행합니다. 테스트용 포트는 14679이며 운영 기록을 사용하지 않습니다. 통합 테스트는 자바스크립트 없이 받는 초기 HTML과 이후 브라우저 상호작용을 모두 확인합니다.
 
 ## 동작 방식
 
-React·TypeScript 프론트와 Node.js HTTP 서버를 하나의 컨테이너로 실행합니다. 서버는 내장 SQLite와 WAL을 사용합니다. 만료된 좌석 해제와 새 영수증 발급을 한 트랜잭션에서 처리합니다. 열린 영수증에 좌석별·게스트별 유일 인덱스를 두어 동시 입실을 방지합니다.
+[App Router](app/)가 키오스크, 스트리머, 좌석표, 기기 연결, 영수증 인증 경로를 담당합니다. [Node.js 진입점](server/index.ts)은 [기존 HTTP 서버](server/http.ts)에서 API·WebSocket과 OBS 이전 주소를 먼저 처리하고 페이지와 정적 리소스 요청을 Next.js에 전달합니다. 하나의 프로세스와 Docker 컨테이너를 유지합니다.
+
+좌석표와 인증 페이지는 처음부터 공개 데이터가 포함된 HTML을 반환합니다. [서버 렌더링용 조회](app/public-data.ts)는 내부 HTTP 주소만 사용하고, 사용자 쿠키를 전달하거나 응답을 캐시하지 않습니다. 개인 영수증, 게스트 정보, 응원 메시지는 브라우저에서만 요청합니다. 기기 연결 토큰은 URL 해시에서만 읽습니다.
+
+서버는 내장 SQLite와 WAL을 사용합니다. 만료된 좌석 해제와 새 영수증 발급을 한 트랜잭션에서 처리합니다. 열린 영수증에 좌석별·게스트별 유일 인덱스를 두어 동시 입실을 방지합니다.
 
 | 요청 | 역할 |
 | --- | --- |
@@ -67,7 +78,7 @@ React·TypeScript 프론트와 Node.js HTTP 서버를 하나의 컨테이너로 
 
 ## 배포 및 운영
 
-로컬에서 `npm run check`를 통과한 뒤 main에 푸시합니다. [GitHub Actions](.github/workflows/image.yml)는 PR에서는 검증만 수행하고, main에서는 Chromium 통합 테스트 → 서버 테스트 및 Linux amd64 이미지 빌드 → GHCR 게시 → SSH를 통한 [Compose](compose.yaml) 배포 → 외부 HTTPS·WebSocket 점검을 진행합니다. 서버는 최신 태그 대신 커밋 SHA를 사용하며 컨테이너 상태 또는 내부 좌석 API 확인 실패 시 이전 이미지로 되돌립니다.
+로컬에서 `npm run check`를 실행한 뒤 사용자가 직접 테스트하고 승인한 경우에만 main에 푸시합니다. [GitHub Actions](.github/workflows/image.yml)는 PR에서는 검증만 수행하고, main에서는 Chromium 통합 테스트 → 서버 테스트 및 Linux amd64 이미지 빌드 → GHCR 게시 → SSH를 통한 [Compose](compose.yaml) 배포 → 외부 HTTPS·WebSocket 점검을 진행합니다. 서버는 최신 태그 대신 커밋 SHA를 사용하며 컨테이너 상태 또는 내부 좌석 API 확인 실패 시 이전 이미지로 되돌립니다.
 
 서버 최초 구성 시 [배포 스크립트](deploy/release.sh)는 `/usr/local/bin/wildstudyroom-release`에 root 소유로 설치합니다. 전용 공개키는 `restrict,command="/usr/local/bin/wildstudyroom-release"`로 제한하고, 개인키와 별도 검증한 호스트 키 행을 각각 Actions secrets `STUDY_DEPLOY_KEY`, `STUDY_KNOWN_HOSTS`에 등록합니다. 서버의 `~/wildstudyroom`에 Compose 파일과 현재 SHA를 적은 .env가 필요합니다. 인프라 설정 변경은 앱 이미지와 별도로 반영합니다.
 

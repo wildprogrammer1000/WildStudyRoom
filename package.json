@@ -7,16 +7,17 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node server/index.ts --dev",
     "start": "node server/index.ts",
-    "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build",
+    "typecheck": "next typegen && tsc --noEmit",
+    "build": "next build",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
     "check": "npm test && npm run build && npm run test:e2e && docker compose config --quiet"
   },
   "dependencies": {
     "lucide-react": "1.31.0",
+    "next": "16.5.3",
     "qrcode": "^1.5.4",
     "qrcode.react": "^4.2.0",
     "react": "19.2.6",
@@ -30,10 +31,8 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@types/ws": "^8.18.2",
-    "@vitejs/plugin-react": "6.0.2",
     "jsqr": "^1.4.0",
     "pngjs": "^7.0.0",
-    "typescript": "5.9.3",
-    "vite": "^8.0.13"
+    "typescript": "5.9.3"
   }
 }

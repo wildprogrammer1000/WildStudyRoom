@@ -19,9 +19,11 @@ export function Digits({ text }: { text: string }) {
 }
 
 function Banner({ now, count }: { now: number; count?: number }) {
-  const [full, setFull] = useState(Boolean(document.fullscreenElement));
+  const [full, setFull] = useState<boolean | null>(null);
   useEffect(() => {
+    if (!document.fullscreenEnabled) return;
     const update = () => setFull(Boolean(document.fullscreenElement));
+    update();
     document.addEventListener("fullscreenchange", update);
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
@@ -42,7 +44,7 @@ function Banner({ now, count }: { now: number; count?: number }) {
           </span>
         )}
       </div>
-      {document.fullscreenEnabled && (
+      {full !== null && (
         <button
           className="expand"
           title={full ? "전체 화면 종료" : "전체 화면"}

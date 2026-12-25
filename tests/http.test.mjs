@@ -2,17 +2,17 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { once, on } from "node:events";
 import { WebSocket } from "ws";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { createRoomServer } from "../server/http.ts";
 
-const dist = mkdtempSync(join(tmpdir(), "studyroom-http-"));
-const server = createRoomServer({ databasePath: ":memory:", dist });
+const server = createRoomServer({
+  databasePath: ":memory:",
+  frontend: async (req, res) => {
+    assert.equal(req.headers["content-security-policy"], res.getHeader("Content-Security-Policy"));
+    res.end("Next frontend");
+  },
+});
 let origin;
 before(async () => {
-  writeFileSync(join(dist, "index.html"), "<title>야생 스터디룸</title>");
-  writeFileSync(join(dist, "test.woff2"), "font");
   server.listen(Number(process.env.STUDYROOM_TEST_PORT ?? 0), "127.0.0.1");
   await once(server, "listening");
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -22,7 +22,6 @@ after(async () => {
   server.close();
   server.closeAllConnections();
   await closed;
-  rmSync(dist, { recursive: true });
 });
 
 async function call(cookie, method = "GET", body, path = "/api/room", extra = {}) {
@@ -224,7 +223,10 @@ test("HTTP: verification follows one receipt through checkout, without account o
 });
 
 test("HTTP: legacy OBS URLs redirect to the unindexed streamer views without dropping query parameters", async () => {
-  for (const [legacy, target] of [["/live", "/streamer"], ["/seats", "/streamer/seats"]]) {
+  for (const [legacy, target] of [
+    ["/live", "/streamer"],
+    ["/seats", "/streamer/seats"],
+  ]) {
     for (const suffix of ["", "/"]) {
       const query = "?source=obs&layout=16%3A9";
       const result = await fetch(new URL(legacy + suffix + query, origin), { redirect: "manual" });
@@ -238,14 +240,18 @@ test("HTTP: legacy OBS URLs redirect to the unindexed streamer views without dro
   }
 });
 
-test("HTTP: health, SPA fallback, MIME and missing asset responses", async () => {
+test("HTTP: delegate pages to Next with a fresh script nonce and keep backend routes separate", async () => {
   assert.deepEqual((await call(null, "GET", null, "/healthz")).data, { ok: true });
-  const page = await fetch(new URL("/", origin));
-  assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
-  assert.match(await page.text(), /야생 스터디룸/);
-  const font = await fetch(new URL("/test.woff2", origin));
-  assert.equal(font.headers.get("content-type"), "font/woff2");
-  assert.equal((await fetch(new URL("/missing.png", origin))).status, 404);
+  const policies = new Set();
+  for (let i = 0; i < 2; i++) {
+    const page = await fetch(new URL("/", origin));
+    const policy = page.headers.get("content-security-policy");
+    assert.match(policy, /script-src 'self' 'nonce-/);
+    assert.doesNotMatch(policy, /unsafe-eval/);
+    policies.add(policy);
+    assert.equal(await page.text(), "Next frontend");
+  }
+  assert.equal(policies.size, 2);
   assert.equal((await fetch(new URL("/api/missing", origin))).status, 404);
 });
 

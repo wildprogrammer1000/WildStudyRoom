@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RoomEvent, RoomState, SeatInfo } from "../lib/room";
+import type { RoomEvent, RoomState, SeatSnapshot } from "../lib/room";
 
 export async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000), ...options });
@@ -12,21 +12,19 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
   return response.json();
 }
 
-type Snapshot = { now: number; seats: SeatInfo[] };
-
-export function useRoom(publicOnly: boolean) {
+export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
   const [room, setRoom] = useState<RoomState>();
-  const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [now, setNow] = useState(Date.now);
+  const [snapshot, setSnapshot] = useState<SeatSnapshot | undefined>(initial);
+  const [now, setNow] = useState(initial?.now ?? 0);
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
   const offset = useRef(0);
   const latest = useRef(0);
-  const inFlight = useRef(false);
+  const inFlight = useRef<Promise<void> | null>(null);
   const pending = useRef(false);
   const writing = useRef(false);
 
-  const updateMap = useCallback((state: Snapshot) => {
+  const updateMap = useCallback((state: SeatSnapshot) => {
     // A response that was already in flight must not undo a newer socket update.
     if (state.now < latest.current) return;
     latest.current = state.now;
@@ -47,22 +45,26 @@ export function useRoom(publicOnly: boolean) {
   const refresh = useCallback(async () => {
     if (inFlight.current || writing.current) {
       pending.current = true;
-      return;
+      return inFlight.current ?? undefined;
     }
-    inFlight.current = true;
-    do {
-      pending.current = false;
-      try {
-        if (publicOnly) updateMap(await request<Snapshot>("/api/seats"));
-        else {
-          const state = await request<RoomState>("/api/room");
-          if (!writing.current && !pending.current) sync(state);
+    async function read() {
+      do {
+        pending.current = false;
+        try {
+          if (publicOnly) updateMap(await request<SeatSnapshot>("/api/seats"));
+          else {
+            const state = await request<RoomState>("/api/room");
+            if (!writing.current && !pending.current) sync(state);
+          }
+        } catch {
+          if (!writing.current) setOffline(true);
         }
-      } catch {
-        if (!writing.current) setOffline(true);
-      }
-    } while (pending.current && !writing.current);
-    inFlight.current = false;
+      } while (pending.current && !writing.current);
+    }
+    inFlight.current = read().finally(() => {
+      inFlight.current = null;
+    });
+    return inFlight.current;
   }, [publicOnly, sync, updateMap]);
 
   useEffect(() => {
@@ -91,8 +93,9 @@ export function useRoom(publicOnly: boolean) {
         void refresh();
       };
     }
-    // Set the guest cookie before opening the private channel.
-    void refresh().then(connect);
+    // Both Strict Mode mounts must await the same cookie-setting request
+    // before opening the private channel.
+    void (inFlight.current ?? refresh()).then(connect);
     const tick = window.setInterval(() => setNow(Date.now() + offset.current), 500);
     let lastCheck = Date.now();
     const poll = window.setInterval(() => {

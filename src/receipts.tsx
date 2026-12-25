@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, Copy, Download, ReceiptText, X } from "lucide-react";
 import { HISTORY_PAGE_SIZE, type HistoryPage, type Receipt } from "../lib/room";
 import { QRCodeSVG } from "qrcode.react";
-import "./verify.css";
 import { saveReceipt, ticketData, verificationUrl } from "./save-receipt";
 import { Pixel } from "./art";
 import { dateText, elapsed, pad, timeText } from "./time";

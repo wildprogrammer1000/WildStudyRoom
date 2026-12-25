@@ -1,20 +1,27 @@
+"use client";
+
 import { useEffect, useState } from "react";
 import { Check, Copy, LayoutGrid, UsersRound, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import type { SeatSnapshot } from "../lib/room";
 import { STREAMER, SEAT_BOARD } from "../lib/streamer";
 import { RoomLayout, SeatMap } from "./room-layout";
 import { useRoom } from "./use-room";
 
-const roomUrl = location.origin + "/";
 function LivePanel() {
+  const [roomUrl, setRoomUrl] = useState<URL>();
+  useEffect(() => {
+    setRoomUrl(new URL("/", window.location.origin));
+  }, []);
   const [copied, setCopied] = useState(false);
   async function copy() {
+    if (!roomUrl) return;
     try {
-      await navigator.clipboard.writeText(roomUrl);
+      await navigator.clipboard.writeText(roomUrl.href);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("입장 링크", roomUrl);
+      window.prompt("입장 링크", roomUrl.href);
     }
   }
   return (
@@ -23,20 +30,24 @@ function LivePanel() {
         <UsersRound />
         함께 공부해요
       </h2>
-      <QRCodeSVG
-        value={roomUrl}
-        size={202}
-        level="M"
-        marginSize={3}
-        fgColor="#282441"
-        title="스터디룸 입장 QR 코드"
-      />
+      {roomUrl ? (
+        <QRCodeSVG
+          value={roomUrl.href}
+          size={202}
+          level="M"
+          marginSize={3}
+          fgColor="#282441"
+          title="스터디룸 입장 QR 코드"
+        />
+      ) : (
+        <svg aria-hidden="true" width={202} height={202} visibility="hidden" />
+      )}
       <p>
         QR 코드를 스캔하고
         <br />
         빈자리를 선택해 주세요.
       </p>
-      <button className="secondary" onClick={copy}>
+      <button className="secondary" disabled={!roomUrl} onClick={copy}>
         {copied ? (
           <>
             <Check size={17} />
@@ -44,7 +55,7 @@ function LivePanel() {
           </>
         ) : (
           <>
-            {location.host}
+            {roomUrl?.host}
             <Copy size={17} />
           </>
         )}
@@ -53,8 +64,8 @@ function LivePanel() {
   );
 }
 
-export default function Streamer({ board }: { board: boolean }) {
-  const { seats: occupants, now, offline, refresh } = useRoom(true);
+export default function Streamer({ board, initial }: { board: boolean; initial: SeatSnapshot }) {
+  const { seats: occupants, now, offline, refresh } = useRoom(true, initial);
   useEffect(() => {
     if (!board) return;
     function exit(e: KeyboardEvent) {

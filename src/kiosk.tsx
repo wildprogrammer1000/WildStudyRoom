@@ -1,24 +1,19 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, DoorOpen, Heart, ReceiptText } from "lucide-react";
-import { previousSource, STREAMER, SEAT_BOARD } from "../lib/streamer";
 import { Digits, RoomLayout, SeatMap } from "./room-layout";
-import { CAPACITY, DURATIONS, type Receipt, type SeatInfo } from "../lib/room";
+import { CAPACITY, DURATIONS, type Receipt, type SeatInfo, type SeatSnapshot } from "../lib/room";
 import { Pixel } from "./art";
 import { countdown, duration, pad, timeText } from "./time";
 import { History, Modal, Ticket } from "./receipts";
 import { useRoom } from "./use-room";
-import "./style.css";
-import "./seats.css";
-import { GuestProfile, LinkDevice } from "./devices";
-import { VerifyPage } from "./verify";
+import { GuestProfile } from "./devices";
 import { SeatMenu, Inbox } from "./seat-actions";
 
-const Streamer = lazy(() => import("./streamer"));
-
 type Popup = "history" | "guest" | "leave" | "inbox" | Receipt;
-function Kiosk() {
-  const { room, seats: occupants, now, offline, busy, refresh, change } = useRoom(false);
+export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
+  const { room, seats: occupants, now, offline, busy, refresh, change } = useRoom(false, initial);
   const [target, setTarget] = useState<SeatInfo>();
   const lastCheer = useRef<string | undefined>(undefined);
   const [seat, setSeat] = useState<number>();
@@ -262,23 +257,3 @@ function Kiosk() {
     </>
   );
 }
-
-// Vite's development server serves the SPA directly, without Node's 308 redirects.
-if (import.meta.env.DEV) {
-  const migrated = previousSource(location.pathname);
-  if (migrated) history.replaceState(null, "", migrated + location.search + location.hash);
-}
-const path = location.pathname.replace(/\/$/, "");
-createRoot(document.getElementById("root")!).render(
-  path === STREAMER || path.startsWith(STREAMER + "/") ? (
-    <Suspense fallback={null}>
-      <Streamer board={path === SEAT_BOARD} />
-    </Suspense>
-  ) : path === "/connect" ? (
-    <LinkDevice />
-  ) : path.startsWith("/verify/") ? (
-    <VerifyPage id={path.slice("/verify/".length)} />
-  ) : (
-    <Kiosk />
-  ),
-);

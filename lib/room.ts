@@ -19,6 +19,8 @@ export type SeatInfo = {
   visit: string;
 };
 
+export type SeatSnapshot = { now: number; seats?: SeatInfo[] };
+
 export type Cheer = {
   id: string;
   message: string;

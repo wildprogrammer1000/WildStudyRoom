@@ -1,10 +1,11 @@
+"use client";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, DoorOpen, ReceiptText } from "lucide-react";
 import type { Receipt } from "../lib/room";
 import { ticketData } from "./save-receipt";
 import { countdown, elapsed } from "./time";
 import { useRoom } from "./use-room";
-import "./verify.css";
 
 type Verification = { receipt: Receipt; now: number };
 
@@ -30,8 +31,8 @@ function LiveTime({ receipt, refresh }: { receipt: Receipt; refresh: () => void 
   );
 }
 
-export function VerifyPage({ id }: { id: string }) {
-  const [record, setRecord] = useState<Verification>();
+export function VerifyPage({ id, initial }: { id: string; initial: Verification | null }) {
+  const [record, setRecord] = useState<Verification | undefined>(initial ?? undefined);
   const [error, setError] = useState("");
   const current = useRef<AbortController | null>(null);
   const refresh = useCallback(async () => {
@@ -60,12 +61,12 @@ export function VerifyPage({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    void refresh();
+    if (!initial) void refresh();
     return () => {
       current.current?.abort();
       current.current = null;
     };
-  }, [refresh]);
+  }, [initial, refresh]);
 
   const receipt = record?.receipt;
   const data = record && ticketData(record.receipt, record.now);
