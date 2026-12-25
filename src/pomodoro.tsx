@@ -172,6 +172,78 @@ function ring(context: AudioContext) {
   voice.stop(start + 0.9);
 }
 
+const popupBellKey = "wild-studyroom:pomodoro:popup:bell";
+
+function useTimerBell(popup: boolean) {
+  const audio = useRef<AudioContext | null>(null);
+  const [status, setStatus] = useState<"off" | "waiting" | "ready">("off");
+
+  function enable(preview: boolean) {
+    if (audio.current) return;
+    try {
+      const context = new AudioContext();
+      audio.current = context;
+      const update = () => setStatus(context.state === "running" ? "ready" : "waiting");
+      context.onstatechange = update;
+      update();
+      // The confirmation tone belongs to the user's click, never to a page reload.
+      if (preview) ring(context);
+      void context.resume().catch(() => {});
+    } catch {
+      setStatus("off");
+    }
+  }
+
+  function disable() {
+    const context = audio.current;
+    if (!context) return;
+    audio.current = null;
+    context.onstatechange = null;
+    void context.close().catch(() => {});
+  }
+
+  useEffect(() => {
+    try {
+      if (popup && localStorage.getItem(popupBellKey) === "on") enable(false);
+    } catch {
+      // A blocked storage API should not prevent manual alerts.
+    }
+    return disable;
+  }, [popup]);
+
+  useEffect(() => {
+    if (status !== "waiting") return;
+    // Browsers may leave resume() pending until a trusted input after a reload.
+    const unlock = () => void audio.current?.resume().catch(() => {});
+    window.addEventListener("pointerup", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    window.addEventListener("click", unlock, true);
+    return () => {
+      window.removeEventListener("pointerup", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+      window.removeEventListener("click", unlock, true);
+    };
+  }, [status]);
+
+  function toggleSound() {
+    if (audio.current) {
+      disable();
+      setStatus("off");
+    } else {
+      enable(true);
+    }
+    if (!popup) return;
+    try {
+      if (audio.current) localStorage.setItem(popupBellKey, "on");
+      else localStorage.removeItem(popupBellKey);
+    } catch {
+      // The setting still applies until this window closes.
+    }
+  }
+
+  return { audio, bell: status !== "off", waiting: status === "waiting", toggleSound };
+}
+
 export function Pomodoro({
   view,
   live,
@@ -210,8 +282,7 @@ export function Pomodoro({
   const [saved, setSaved] = useState<SavedTimer>();
   const [now, setNow] = useState(0);
   const [settings, setSettings] = useState(false);
-  const [bell, setBell] = useState(false);
-  const audio = useRef<AudioContext | null>(null);
+  const { audio, bell, waiting, toggleSound } = useTimerBell(view === "source");
   useEffect(() => {
     if (!personal) return;
     const restore = () => {
@@ -229,7 +300,6 @@ export function Pomodoro({
       window.removeEventListener("pageshow", restore);
     };
   }, [personal]);
-  useEffect(() => () => { void audio.current?.close(); }, []);
   useEffect(() => {
     if (remote) {
       setSaved({ session: "streamer", state: remote.state, open: false });
@@ -274,23 +344,6 @@ export function Pomodoro({
     if (live) void live.send({ action: command });
     else change({ ...saved, state: updateTimer(state, command, Date.now()) });
   };
-  async function toggleSound() {
-    if (bell) {
-      void audio.current?.close();
-      audio.current = null;
-      setBell(false);
-    } else {
-      try {
-        const ctx = new AudioContext();
-        audio.current = ctx;
-        await ctx.resume();
-        ring(ctx);
-        setBell(true);
-      } catch {
-        setBell(false);
-      }
-    }
-  }
   const left = remaining(state, now);
   const time = formatTimer(left);
   const next = state.phase === "focus" ? "short" : "focus";
@@ -382,7 +435,7 @@ export function Pomodoro({
                 {typeof AudioContext !== "undefined" && (
                   <button
                     aria-label="구간 전환 알림음"
-                    title={bell ? "알림음 끄기" : "알림음 켜기"}
+                    title={waiting ? "화면을 누르면 알림음이 활성화돼요" : bell ? "알림음 끄기" : "알림음 켜기"}
                     aria-pressed={bell}
                     onClick={toggleSound}
                   >
