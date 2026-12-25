@@ -26,7 +26,7 @@
 }
 .device-code .device-back,
 .device-code .device-revoke,
-.device-connect a {
+.device-connect .panel > a {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--muted);
@@ -35,7 +35,7 @@
   margin-bottom: 18px;
 }
 .device-code .device-revoke,
-.device-connect a {
+.device-connect .panel > a {
   display: flex;
   margin: 18px auto 0;
   text-decoration: underline;

@@ -37,7 +37,7 @@ test("a guest can publish, edit and clear their seat bubble live on mobile and t
     await page.locator(".enter").click();
     await page.getByRole("button", { name: "확인", exact: true }).click();
     await expect.poll(() => frames.at(-1)?.seat).toBe(seat);
-    await page.getByRole("button", { name: "공부 상태 설정", exact: true }).click();
+    await page.getByRole("button", { name: "상태메시지 설정", exact: true }).click();
     await input.fill("가".repeat(13));
     await expect(save).toBeDisabled();
     const status = "오늘은공부에만집중하는날";
@@ -67,6 +67,7 @@ test("dense broadcasts fit the frame and the operator can exclude public message
   const now = Date.now();
   const snapshot = {
     type: "room",
+    todayUsers: 1234,
     now,
     seats: Array.from({ length: 24 }, (_, i) => ({
       seat: i + 1,
@@ -87,6 +88,8 @@ test("dense broadcasts fit the frame and the operator can exclude public message
     await page.goto(url);
     await expect(page.locator(".seat-status")).toHaveCount(24);
     await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator(".attendance strong")).toHaveText(["1,234명", "24명"]);
+    await expect(page.locator(".attendance")).toBeInViewport({ ratio: 1 });
     const fits = await page.locator(".desk").evaluateAll((desks) =>
       desks.every((desk) => {
         const box = (selector) => desk.querySelector(selector).getBoundingClientRect();

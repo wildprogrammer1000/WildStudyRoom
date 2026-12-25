@@ -127,7 +127,7 @@ test(
   "WebSocket: anonymous seat updates, protected cheer notification, stale visit rejection",
   { timeout: 5000 },
   async (t) => {
-    const { cookie } = await login(t);
+    const { cookie, todayUsers } = await login(t);
     const { cookie: sender } = await login(t);
     const recipientFeed = listen(t, cookie);
     const publicFeed = listen(t, cookie, "/api/ws?public=1");
@@ -136,7 +136,7 @@ test(
     const feeds = [recipientFeed, publicFeed, anonymous, peer];
     for (const feed of feeds) {
       const snapshot = await feed();
-      assert.deepEqual(snapshot, { type: "room", now: snapshot.now, seats: [] });
+      assert.deepEqual(snapshot, { type: "room", now: snapshot.now, todayUsers, seats: [] });
     }
     const { data: occupied } = await call(cookie, "POST", { seat: 4, minutes: 60 });
     const info = occupied.seats[0];
@@ -147,12 +147,18 @@ test(
       assert.deepEqual(await feed(), {
         type: "room",
         now: occupied.now,
+        todayUsers: occupied.todayUsers,
         seats: [info],
         ...(feed === recipientFeed ? { self: true } : {}),
       });
     }
     const table = await call(cookie, "GET", null, "/api/seats");
-    assert.deepEqual(table.data, { type: "room", now: table.data.now, seats: [info] });
+    assert.deepEqual(table.data, {
+      type: "room",
+      now: table.data.now,
+      todayUsers: occupied.todayUsers,
+      seats: [info],
+    });
     assert.equal((await call(null, "GET", null, "/api/seats")).headers.get("set-cookie"), null);
     const cheer = { seat: 4, visit: info.visit, message: "응원해요! 📚" };
     assert.equal((await call(sender, "POST", cheer, "/api/cheers")).status, 200);
@@ -175,6 +181,7 @@ test(
       assert.deepEqual(snapshot, {
         type: "room",
         now: snapshot.now,
+        todayUsers: occupied.todayUsers,
         seats: [],
         ...(feed === recipientFeed ? { self: true } : {}),
       });
@@ -245,7 +252,7 @@ test(
       assert.equal(status, 200);
       const seats = message.trim() ? [{ ...room.seats[0], status: message.trim() }] : room.seats;
       assert.deepEqual(data, { ...room, now: data.now, seats });
-      assert.deepEqual(await feed(), { type: "room", now: data.now, seats });
+      assert.deepEqual(await feed(), { type: "room", now: data.now, todayUsers: room.todayUsers, seats });
       assert.deepEqual((await call(null, "GET", null, "/api/seats")).data.seats, seats);
     }
     assert.deepEqual((await call(null, "GET", null, "/api/verify/" + id)).data.receipt, room.active);
@@ -340,7 +347,7 @@ test(
     const { cookie } = await login(t);
     const feed = listen(t);
     await feed();
-    const start = Date.now();
+    const start = Date.UTC(2035, 0, 1, 3); // Keep this test clear of the midnight broadcast.
     // Move the scheduled expiry forward without sleeping for thirty minutes.
     t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
     const { data } = await call(cookie, "POST", { seat: 8, minutes: 30 });
@@ -420,4 +427,131 @@ test("HTTP: only the owner can extend, and racing confirmations apply once", asy
     extendedMinutes: 30,
     extensionCount: 1,
   });
+});
+
+test(
+  "WebSocket: midnight updates daily attendance without changing an overnight seat",
+  { timeout: 5000 },
+  async (t) => {
+    const midnight = Date.UTC(2040, 11, 31, 15);
+    const { cookie } = await login(t);
+    const other = await login(t);
+    const feed = listen(t, null, "/api/ws?public=1");
+    await feed();
+    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: midnight - 60_000 });
+    const { data: visit } = await call(cookie, "POST", { seat: 1, minutes: 30 });
+    assert.equal((await feed()).todayUsers, 1);
+    await call(cookie, "DELETE", { id: visit.active.id });
+    assert.equal((await feed()).todayUsers, 1);
+    const { data: overnight } = await call(other.cookie, "POST", { seat: 2, minutes: 30 });
+    assert.equal((await feed()).todayUsers, 2);
+    t.mock.timers.tick(60_000);
+    assert.deepEqual(await feed(), { type: "room", now: midnight, todayUsers: 1, seats: overnight.seats });
+    t.mock.timers.tick(29 * 60_000);
+    assert.deepEqual(await feed(), {
+      type: "room",
+      now: overnight.active.endsAt,
+      todayUsers: 1,
+      seats: [],
+    });
+    t.mock.timers.tick(24 * 3600000 - 29 * 60_000);
+    assert.deepEqual(await feed(), {
+      type: "room",
+      now: midnight + 24 * 3600000,
+      todayUsers: 0,
+      seats: [],
+    });
+    t.mock.timers.reset();
+  },
+);
+
+test(
+  "timer: source links only read one clock; writes require the matching owner and revision",
+  { timeout: 5000 },
+  async (t) => {
+    const key = "a".repeat(64);
+    const send = (body, secret = key, extra = {}) =>
+      call(null, "POST", body, "/api/timer", {
+        authorization: "Bearer " + secret,
+        ...extra,
+      });
+    const lookup = () => call(null, "GET", null, "/api/timer", { authorization: "Bearer " + key });
+    assert.equal((await call(null, "GET", null, "/api/timer")).status, 401);
+    assert.deepEqual((await lookup()).data, { snapshot: null });
+    const { data: first, headers } = await send({ action: "open" });
+    assert.equal((await lookup()).data.snapshot.source, first.source);
+    assert.match(first.source, /^[0-9a-f]{48}$/);
+    assert.equal(headers.get("set-cookie"), null);
+    assert.equal(first.revision, 0);
+    assert.equal(first.state.deadline, null);
+    const { data: other } = await send({ action: "open" }, "b".repeat(64));
+    assert.notEqual(first.source, other.source);
+    const path = "/api/timer?source=" + first.source;
+    const feed = listen(t, null, "/api/ws?timer=" + first.source);
+    const initial = await feed();
+    assert.deepEqual(initial, { ...first, now: initial.now });
+    assert.deepEqual(Object.keys(initial).sort(), ["now", "revision", "source", "state"]);
+    const start = { action: "start", source: first.source, revision: 0 };
+    assert.equal((await call(null, "POST", start, path)).status, 403);
+    assert.equal((await send(start, first.source)).status, 401);
+    assert.equal((await send(start, "b".repeat(64))).status, 403);
+    assert.equal((await send(start, key, { origin: "https://other.example" })).status, 403);
+    assert.equal(
+      (await send({ ...start, action: "configure", durations: { focus: 0, short: 10 } })).status,
+      400,
+    );
+    assert.equal(
+      (
+        await send({
+          ...start,
+          action: "configure",
+          durations: { focus: 5, short: 10 },
+          firstFocusSeconds: 0,
+        })
+      ).status,
+      400,
+    );
+    assert.equal((await call(null, "GET", null, "/api/timer?source=bad")).status, 404);
+    const guest = await login(t);
+    await call(guest.cookie, "POST", { seat: 22, minutes: 30 });
+    await send({ ...start, source: other.source }, "b".repeat(64));
+    const results = await Promise.all([send(start), send(start)]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    const running = results.find((r) => r.status === 200).data;
+    assert.equal(running.state.deadline, running.now + 25 * 60_000);
+    assert.deepEqual(await feed(), running);
+    assert.equal((await send({ action: "open" })).data.state.deadline, running.state.deadline);
+    const read = await call(null, "GET", null, path);
+    assert.equal(read.headers.get("set-cookie"), null);
+    assert.deepEqual(read.data, { ...running, now: read.data.now });
+    const paused = await send({ ...start, revision: 1, action: "pause" });
+    assert.equal(paused.data.state.deadline, null);
+    assert.deepEqual(await feed(), paused.data);
+  },
+);
+
+test("mode changes require the owner and current revision, without publishing breaks on the seat map", async (t) => {
+  const { cookie } = await login(t);
+  const other = await login(t);
+  const {
+    data: { active, seats },
+  } = await call(cookie, "POST", { seat: 15, minutes: 60 });
+  const change = { id: active.id, mode: "rest", expectedRevision: 0 };
+  assert.equal((await call(other.cookie, "PATCH", change)).status, 409);
+  for (const invalid of [
+    { mode: "skip" },
+    { expectedRevision: null },
+    { minutes: 30, expectedEndsAt: active.endsAt },
+  ]) {
+    assert.equal((await call(cookie, "PATCH", { ...change, ...invalid })).status, 400);
+  }
+  const responses = await Promise.all([call(cookie, "PATCH", change), call(cookie, "PATCH", change)]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  const { data } = responses.find((r) => r.status === 200);
+  assert.equal(data.active.restStartedAt, data.now);
+  assert.equal(data.active.endsAt, active.endsAt);
+  assert.deepEqual((await call(null, "GET", null, "/api/seats")).data.seats, seats);
+  const end = await call(cookie, "DELETE", { id: active.id });
+  assert.equal(end.data.checkedOut.restMs, end.data.now - data.now);
+  assert.equal((await call(cookie, "GET", null, "/api/history")).data.totalMs, data.now - active.startedAt);
 });

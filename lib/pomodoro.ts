@@ -117,3 +117,16 @@ export function updateTimer(
     }
   }
 }
+
+export type TimerSnapshot = {
+  source: string;
+  revision: number;
+  now: number;
+  state: TimerState;
+};
+
+export type TimerCommand =
+  | { action: Parameters<typeof updateTimer>[1] }
+  | { action: "configure"; durations: Durations; firstFocusSeconds?: number };
+
+export const sourcePattern = /^[a-f0-9]{48}$/;

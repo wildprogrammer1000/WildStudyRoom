@@ -7,6 +7,7 @@ import "../src/status.css";
 import "../src/extension.css";
 import "../src/devices.css";
 import "../src/verify.css";
+import "../src/study-mode.css";
 import "../src/pomodoro.css";
 
 // Each SSR request gets a unique script nonce, current seat map and server time.

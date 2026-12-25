@@ -17,6 +17,8 @@ export function UpdateNotice({ buildId }: { buildId: string }) {
   useEffect(() => {
     // The one-time connection code is removed from the URL and lost on reload.
     if (!buildId || pathname === "/connect") return;
+    // Never cover the read-only OBS clock with a release dialog.
+    if (pathname === "/live/pomodoro" && new URLSearchParams(location.search).has("source")) return;
     let pending: AbortController | undefined;
     async function check() {
       pending?.abort();

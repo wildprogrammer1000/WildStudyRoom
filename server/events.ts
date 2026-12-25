@@ -1,11 +1,13 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
+import { DAY_MS, startOfKoreanDay } from "../lib/kst.ts";
+import type { TimerSnapshot } from "../lib/pomodoro.ts";
 import type { RoomEvent } from "../lib/room.ts";
 import type { Store } from "./store.ts";
 
 export function roomSnapshot(store: Store, now = Date.now()): RoomEvent {
-  return { type: "room", now, seats: store.seats(now) };
+  return { type: "room", now, todayUsers: store.todayUsers(now), seats: store.seats(now) };
 }
 
 export function roomEvents(store: Store) {
@@ -15,8 +17,8 @@ export function roomEvents(store: Store) {
     perMessageDeflate: false,
     maxPayload: 1024,
   });
-  const clients = new Map<WebSocket, { guestKey?: string; alive: boolean }>();
-  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const clients = new Map<WebSocket, { guestKey?: string; timer?: string; alive: boolean }>();
+  let updateTimer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
 
   function send(client: WebSocket, message: string) {
@@ -37,24 +39,23 @@ export function roomEvents(store: Store) {
     }
   }, 25_000).unref();
 
-  // Also purge cheers and study statuses when no browser is connected.
-  function scheduleExpiry(now: number) {
-    clearTimeout(expiry);
-    const next = store.nextExpiry(now);
-    if (next !== null) {
-      expiry = setTimeout(
-        () => {
-          const current = Date.now();
-          store.purgeVisitData(current);
-          notify(current);
-        },
-        Math.max(1, next - Date.now()),
-      ).unref();
-    }
+  // Refresh at Korean midnight even when no one enters or leaves.
+  function scheduleUpdate(now: number) {
+    clearTimeout(updateTimer);
+    const midnight = startOfKoreanDay(now) + DAY_MS;
+    const next = Math.min(store.nextExpiry(now) ?? midnight, midnight);
+    updateTimer = setTimeout(
+      () => {
+        const current = Date.now();
+        store.purgeVisitData(current);
+        notify(current);
+      },
+      Math.max(1, next - Date.now()),
+    ).unref();
   }
   const start = Date.now();
   store.purgeVisitData(start);
-  scheduleExpiry(start);
+  scheduleUpdate(start);
 
   function notify(now: number, actor?: string) {
     if (closed) return;
@@ -63,9 +64,10 @@ export function roomEvents(store: Store) {
     // Only the actor's linked devices need to fetch new private state.
     const personal = JSON.stringify({ ...state, self: true });
     for (const [client, listener] of clients) {
+      if (listener.timer) continue;
       send(client, actor && listener.guestKey === actor ? personal : snapshot);
     }
-    scheduleExpiry(now);
+    scheduleUpdate(now);
   }
 
   function cheer(recipient: string) {
@@ -75,10 +77,22 @@ export function roomEvents(store: Store) {
     }
   }
 
-  function upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, guestKey?: string) {
+  function timer(snapshot: TimerSnapshot) {
+    const payload = JSON.stringify(snapshot);
+    for (const [client, listener] of clients) {
+      if (listener.timer === snapshot.source) send(client, payload);
+    }
+  }
+
+  function upgrade(
+    req: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    channel: { guestKey?: string } | { timer: string },
+  ) {
     if (closed) return socket.destroy();
     sockets.handleUpgrade(req, socket, head, (client) => {
-      const state = { guestKey, alive: true };
+      const state = { ...channel, alive: true };
       clients.set(client, state);
       client.on("pong", () => {
         state.alive = true;
@@ -87,14 +101,16 @@ export function roomEvents(store: Store) {
       client.on("error", () => client.terminate());
       // All mutations use the origin-checked HTTP API, never this feed.
       client.on("message", () => client.close(1008, "Read-only feed"));
-      send(client, JSON.stringify(roomSnapshot(store)));
+      const initial = "timer" in channel ? store.timers.read(channel.timer) : roomSnapshot(store);
+      if (!initial) return client.close(1008, "Unknown timer");
+      send(client, JSON.stringify(initial));
     });
   }
 
   function close() {
     if (closed) return;
     closed = true;
-    clearTimeout(expiry);
+    clearTimeout(updateTimer);
     clearInterval(heartbeat);
     for (const client of clients.keys()) {
       client.close(1001);
@@ -104,7 +120,7 @@ export function roomEvents(store: Store) {
     sockets.close();
   }
 
-  return { upgrade, notify, cheer, close };
+  return { upgrade, notify, cheer, timer, close };
 }
 
 export type RoomEvents = ReturnType<typeof roomEvents>;

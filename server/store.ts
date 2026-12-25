@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { startOfKoreanDay } from "../lib/kst.ts";
+import { openTimers } from "./timers.ts";
 import { openCheers, visitFor } from "./cheers.ts";
 import { isValidStatus, normalizeStatus, STATUS_LIMIT } from "../lib/study-status.ts";
 import {
@@ -14,19 +16,30 @@ import {
   type Receipt,
   type RoomState,
   type SeatInfo,
+  type StudyMode,
+  visitTimes,
 } from "../lib/room.ts";
 
 export type Guest = { key: string; number: string };
 export type Change =
   | { kind: "enter"; seat: number; minutes: number }
   | { kind: "extend"; id: string; minutes: number; expectedEndsAt: number }
+  | { kind: "mode"; id: string; mode: StudyMode; expectedRevision: number }
   | { kind: "leave"; id: string }
   | { kind: "status"; id: string; message: string };
 
 const receiptFields = `
   id, seat, minutes, extended_minutes AS extendedMinutes, extension_count AS extensionCount,
   started_at AS startedAt, ends_at AS endsAt,
+  rest_ms AS restMs, rest_started_at AS restStartedAt, mode_revision AS modeRevision,
   NULLIF(closed_at, ends_at) AS leftAt`;
+
+// Finalize an open break on read, including visits that expired while the server
+// was stopped. The same receipt must look identical before and after seat reuse.
+function finalizeReceipt(receipt: Receipt, now: number): Receipt {
+  if (receipt.restStartedAt == null || (receipt.leftAt == null && receipt.endsAt > now)) return receipt;
+  return { ...receipt, restMs: visitTimes(receipt, now).rest, restStartedAt: null };
+}
 
 // The original CHECK restricted the entire visit to a single admission duration.
 // Rebuild it atomically, retaining receipt IDs referenced by cheers and statuses.
@@ -60,9 +73,20 @@ function ensureReceipts(db: DatabaseSync) {
       db.exec("ALTER TABLE receipts_next RENAME TO receipts");
       if (db.prepare("PRAGMA foreign_key_check").get()) throw new Error("Invalid receipt reference");
     }
+    if (!columns.some((column) => column.name === "rest_ms")) {
+      db.exec(`
+        ALTER TABLE receipts ADD COLUMN rest_ms INTEGER CHECK (rest_ms >= 0);
+        ALTER TABLE receipts ADD COLUMN rest_started_at INTEGER
+          CHECK (rest_started_at >= started_at AND rest_started_at < ends_at);
+        ALTER TABLE receipts ADD COLUMN mode_revision INTEGER NOT NULL DEFAULT 0;
+      `);
+      // Historical visits have no break data. Only enable tracking for occupied seats.
+      db.prepare("UPDATE receipts SET rest_ms = 0 WHERE closed_at IS NULL AND ends_at > ?").run(Date.now());
+    }
     db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS open_seat ON receipts(seat) WHERE closed_at IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS open_guest ON receipts(guest_key) WHERE closed_at IS NULL;
+      CREATE INDEX IF NOT EXISTS visit_end ON receipts(COALESCE(closed_at, ends_at));
       CREATE INDEX IF NOT EXISTS guest_history ON receipts(guest_key, started_at, id);
       COMMIT;
     `);
@@ -111,8 +135,8 @@ export function openStore(path: string) {
     WHERE closed_at IS NULL AND ends_at <= ?
   `);
   const enter = db.prepare(`
-    INSERT INTO receipts(id, guest_key, seat, minutes, started_at, ends_at)
-    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+    INSERT INTO receipts(id, guest_key, seat, minutes, started_at, ends_at, rest_ms)
+    VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT DO NOTHING
   `);
   // Compare with the time shown at confirmation: repeated or stale requests
   // must not book a second extension, even across linked devices.
@@ -122,6 +146,16 @@ export function openStore(path: string) {
         extended_minutes = extended_minutes + $minutes, extension_count = extension_count + 1
     WHERE id = $id AND guest_key = $guest AND closed_at IS NULL
       AND ends_at > $now AND ends_at = $expected AND minutes + $minutes <= ${MAX_VISIT_MINUTES}
+  `);
+  // Set a target mode, not a toggle: retries and stale tabs cannot start a second break.
+  const setMode = db.prepare(`
+    UPDATE receipts SET
+      rest_ms = COALESCE(rest_ms, 0) + ($now - COALESCE(rest_started_at, $now)),
+      rest_started_at = CASE WHEN $rest THEN $now ELSE NULL END,
+      mode_revision = mode_revision + 1
+    WHERE id = $id AND guest_key = $guest AND closed_at IS NULL AND ends_at > $now
+      AND $now >= COALESCE(rest_started_at, started_at)
+      AND mode_revision = $revision AND (rest_started_at IS NULL) = $rest
   `);
   const leave = db.prepare(`
     UPDATE receipts SET closed_at = MAX(started_at, ?)
@@ -153,9 +187,21 @@ export function openStore(path: string) {
   `);
   const totals = db.prepare(`
     SELECT COUNT(*) AS count,
-      COALESCE(SUM(MAX(0, MIN(?, COALESCE(closed_at, ends_at)) - started_at)), 0) AS totalMs
+      COALESCE(SUM(MAX(0, MIN(?, COALESCE(closed_at, ends_at), COALESCE(rest_started_at, ends_at))
+        - started_at - COALESCE(rest_ms, 0))), 0) AS totalMs
     FROM receipts WHERE guest_key = ?
   `);
+  // Count one owner per day, including overnight visits but not seats
+  // vacated at or before midnight. Force a date range lookup because SQLite
+  // otherwise scans guest_history in guest order for COUNT(DISTINCT).
+  const daily = db.prepare(`
+    SELECT COUNT(DISTINCT guest_key) AS users FROM receipts INDEXED BY visit_end
+    WHERE COALESCE(closed_at, ends_at) > ? AND started_at <= ?
+  `);
+  function todayUsers(now: number) {
+    return Number(daily.get(startOfKoreanDay(now), now)!.users);
+  }
+
   const health = db.prepare("SELECT 1 FROM receipts LIMIT 1");
   const expiry = db.prepare(
     "SELECT MIN(ends_at) AS next FROM receipts WHERE closed_at IS NULL AND ends_at > ?",
@@ -174,6 +220,7 @@ export function openStore(path: string) {
     const rows = current.all(guest.key, now);
     const state: RoomState = {
       guest: guest.number,
+      todayUsers: todayUsers(now),
       now,
       occupied: rows.map((row) => Number(row.seat)),
       seats: seats(rows),
@@ -230,6 +277,14 @@ export function openStore(path: string) {
           $now: now,
           $expected: change.expectedEndsAt,
         }).changes;
+      } else if (change.kind === "mode") {
+        changed = setMode.run({
+          $id: change.id,
+          $guest: guest.key,
+          $rest: Number(change.mode === "rest"),
+          $now: now,
+          $revision: change.expectedRevision,
+        }).changes;
       } else if (change.kind === "status") {
         // Match both owner and visit, even when a previous seat has been reused.
         const owner = statusOwner.get(change.id, guest.key, now);
@@ -257,8 +312,11 @@ export function openStore(path: string) {
       purgeVisitData(now);
       const state = readRoom(guest, now);
       db.exec("COMMIT");
-      if (checkedOut) return { ...state, checkedOut };
+      if (checkedOut) return { ...state, checkedOut: finalizeReceipt(checkedOut, now) };
       if (changed) return state;
+      if (change.kind === "mode") {
+        return { error: "이용 상태가 변경됐어요. 현재 모드를 다시 확인해 주세요." };
+      }
       if (change.kind === "extend" && state.active?.id === change.id) {
         return {
           error:
@@ -286,7 +344,12 @@ export function openStore(path: string) {
       const items = page.all(guest.key, HISTORY_PAGE_SIZE, offset) as Receipt[];
       const summary = totals.get(now, guest.key)!;
       db.exec("COMMIT");
-      return { now, items, count: Number(summary.count), totalMs: Number(summary.totalMs) };
+      return {
+        now,
+        items: items.map((item) => finalizeReceipt(item, now)),
+        count: Number(summary.count),
+        totalMs: Number(summary.totalMs),
+      };
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
@@ -295,11 +358,16 @@ export function openStore(path: string) {
 
   return {
     db,
+    timers: openTimers(db),
     activateBuild: (buildId: string) => activate.run(buildId, Date.now()),
     currentBuild: () => version.get()?.build_id as string | undefined,
     cheers,
     purgeVisitData,
-    verify: (id: string) => verify.get(id) as Receipt | undefined,
+    verify(id: string, now = Date.now()) {
+      const receipt = verify.get(id) as Receipt | undefined;
+      return receipt && finalizeReceipt(receipt, now);
+    },
+    todayUsers,
     seats: (now: number) => seats(current.all("", now)),
     room,
     history,

@@ -92,9 +92,11 @@ export function createRoomServer(options: ServerOptions) {
         socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
         return;
       }
+      const timer = url.searchParams.get("timer");
+      if (timer !== null) return events.upgrade(req, socket, head, { timer });
       const guest =
         url.searchParams.get("public") === "1" ? null : identify(req, store, origin?.protocol === "https:");
-      events.upgrade(req, socket, head, guest?.key);
+      events.upgrade(req, socket, head, { guestKey: guest?.key });
     } catch {
       socket.destroy();
     }

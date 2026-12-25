@@ -228,6 +228,68 @@
   }
 }
 
+.attendance,
+.attendance span {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.attendance {
+  color: #625e78;
+  font-size: 0.91rem;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+.attendance span {
+  gap: 0.4em;
+}
+.attendance span + span {
+  margin-left: 1em;
+  padding-left: 1em;
+  border-left: 1px solid #dfdceb;
+}
+.attendance svg {
+  color: #7153de;
+  width: 1.2em;
+  height: 1.2em;
+}
+.attendance i {
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: #1bae80;
+  box-shadow: 0 0 0 0.18em #e0f8f0;
+  margin-right: 0.25em;
+}
+.attendance strong {
+  font-size: 1.12em;
+  font-weight: 780;
+  color: #322e4e;
+}
+:is(.lobby, .live) .legend {
+  width: 100%;
+}
+@media (max-width: 690px) {
+  .attendance {
+    font-size: 0.845rem;
+  }
+}
+@media (min-width: 1400px) and (min-height: 880px) {
+  .live .attendance {
+    font-size: 1.75vh;
+  }
+}
+
+@media (max-width: 370px) {
+  .attendance {
+    font-size: 0.79rem;
+  }
+  .attendance span + span {
+    margin-left: 0.7em;
+    padding-left: 0.7em;
+  }
+}
+
 /* OBS: the board itself fills the frame; no account tools, messages, or clock. */
 .board {
   width: 100%;
@@ -246,7 +308,14 @@
 }
 .board .map-head {
   flex-wrap: nowrap;
-  gap: 1em;
+  gap: 1.2vw;
+}
+.board .title-wrap {
+  white-space: nowrap;
+  gap: 1vw;
+}
+.board .attendance {
+  font-size: calc(1.55 * var(--u));
 }
 .board h2 {
   font-size: calc(2.2 * var(--u));
@@ -264,6 +333,7 @@
   padding: 0.45em 0.7em;
 }
 .board .legend {
+  width: auto;
   gap: 1.5em;
 }
 .board .legend span {
@@ -274,6 +344,7 @@
   height: 1em;
 }
 .board .seats {
+  min-height: 0;
   gap: calc(2.1 * var(--u)) calc(1.6 * var(--u));
   padding: calc(2.5 * var(--u)) 1% calc(1.6 * var(--u));
   grid-template-rows: repeat(4, minmax(0, 1fr));
@@ -308,9 +379,16 @@
   width: 1.1em;
   height: 1.1em;
 }
+@media (aspect-ratio > 6/5) {
+  .board .desk span.in-use {
+    font-size: inherit;
+    gap: calc(0.24 * var(--u));
+    padding-bottom: calc(0.32 * var(--u));
+  }
+}
 @media (max-aspect-ratio: 6/5) {
   .board .map {
-    height: auto;
+    height: min(94dvh, 105vw);
     max-height: none;
     padding: 4vw;
   }
@@ -318,29 +396,29 @@
     font-size: 4vw;
   }
   .board .count,
+  .board .attendance,
   .board .legend,
   .board .wall {
-    font-size: 3.3vw;
+    font-size: 2.1vw;
   }
   .board .map-head {
     flex-wrap: wrap;
   }
   .board .seats {
-    gap: 4vw 1.25vw;
-    padding: 5vw 0;
+    gap: 2vw 1.25vw;
+    padding: 2.5vw 0;
     grid-template-columns: repeat(3, minmax(0, 1fr)) 0.15fr repeat(3, minmax(0, 1fr));
   }
   .board .desk {
-    height: 14vw;
     padding-bottom: 3vw;
   }
   .board .desk span {
-    font-size: 4vw;
+    font-size: min(4vw, 4vh);
     border-width: 1px;
     border-radius: 1.6vw;
   }
   .board .desk time {
-    font-size: 3vw;
+    font-size: min(3vw, 3vh);
   }
   .board .desk::after {
     height: 1.2vw;
@@ -378,6 +456,10 @@
   .board h2 {
     font-size: 5vw;
   }
+  .board .map-head {
+    gap: 3vw;
+  }
+  .board .attendance,
   .board .legend,
   .board .wall,
   .board .count {
@@ -387,9 +469,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) 0.14fr repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(6, minmax(0, 1fr));
     gap: 3.6vw 2vw;
-  }
-  .board .desk {
-    height: auto;
+    padding: 5vw 0;
   }
   .board .desk:nth-child(6n + 4) {
     grid-column: auto;

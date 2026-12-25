@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ClockPlus, DoorOpen, Heart, MessageCircle, Pencil, ReceiptText } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  ClockPlus,
+  Coffee,
+  DoorOpen,
+  Heart,
+  MessageCircle,
+  Pencil,
+  ReceiptText,
+} from "lucide-react";
 import { Digits, RoomLayout, SeatMap } from "./room-layout";
 import {
   CAPACITY,
@@ -10,9 +20,11 @@ import {
   type Receipt,
   type SeatInfo,
   type SeatSnapshot,
+  type StudyMode,
+  visitTimes,
 } from "../lib/room";
 import { Pixel } from "./art";
-import { countdown, duration, pad, timeText } from "./time";
+import { countdown, duration, elapsedClock, pad, timeText } from "./time";
 import { History, Modal, Ticket } from "./receipts";
 import { request, useRoom } from "./use-room";
 import { GuestProfile } from "./devices";
@@ -22,7 +34,16 @@ import { StatusEditor } from "./status-editor";
 
 type Popup = "history" | "guest" | "leave" | "inbox" | "status" | "extend" | Receipt;
 export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
-  const { room, seats: occupants, now, offline, busy, refresh, change } = useRoom(false, initial);
+  const {
+    room,
+    seats: occupants,
+    todayUsers,
+    now,
+    offline,
+    busy,
+    refresh,
+    change,
+  } = useRoom(false, initial);
   const [target, setTarget] = useState<SeatInfo>();
   const lastCheer = useRef<string | undefined>(undefined);
   const [seat, setSeat] = useState<number>();
@@ -31,6 +52,8 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const [message, setMessage] = useState("");
   const [showSeatHint, setShowSeatHint] = useState(false);
   const active = room?.active;
+  const times = active && visitTimes(active, now);
+  const resting = active?.restStartedAt != null;
   const remaining = active ? active.endsAt - now : 0;
   const canExtend = active && remaining > 0 && active.minutes < MAX_VISIT_MINUTES;
   const myStatus = active && occupants?.find((info) => info.seat === active.seat)?.status;
@@ -123,6 +146,18 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
       );
     }
   }
+  async function switchMode(mode: StudyMode) {
+    if (!active || busy || offline || remaining <= 0 || resting === (mode === "rest")) return;
+    try {
+      await change("PATCH", { id: active.id, mode, expectedRevision: active.modeRevision });
+    } catch (e) {
+      setMessage(
+        e instanceof TypeError || e instanceof DOMException
+          ? "연결을 확인한 뒤 현재 모드를 확인해 주세요."
+          : (e as Error).message,
+      );
+    }
+  }
   async function extend(minutes: number) {
     if (!canExtend || busy || offline) return;
     try {
@@ -189,6 +224,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
       >
         <SeatMap
           occupied={occupants}
+          todayUsers={todayUsers}
           now={now}
           mine={active?.seat}
           onEditStatus={() => setPopup("status")}
@@ -197,7 +233,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
           onSelect={choose}
           locked={busy || offline || !room}
         />
-        {active ? (
+        {active && times ? (
           <aside
             className="panel controls studying"
             data-urgency={remaining <= 60_000 ? "critical" : remaining <= 10 * 60_000 ? "soon" : undefined}
@@ -205,7 +241,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
             <div className="study-head">
               <h2>
                 <Pixel name="clock" />
-                공부 중
+                {resting ? "휴식 중" : "공부 중"}
               </h2>
               <button
                 className="inbox"
@@ -219,9 +255,31 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
               </button>
             </div>
             <div className="remaining">
-              <p>남은 시간</p>
               <Digits text={countdown(remaining)} />
               <progress max={active.minutes * 60000} value={Math.max(0, now - active.startedAt)} />
+            </div>
+            <div className="study-modes" role="group" aria-label="공부 및 휴식 모드">
+              {(["study", "rest"] as const).map((mode) => {
+                const isRest = mode === "rest";
+                const label = isRest ? "휴식 모드" : "공부 모드";
+                const Icon = isRest ? Coffee : BookOpen;
+                return (
+                  <button
+                    key={mode}
+                    className={mode}
+                    aria-label={label}
+                    aria-pressed={resting === isRest}
+                    disabled={busy || offline || remaining <= 0}
+                    onClick={() => switchMode(mode)}
+                  >
+                    <span>
+                      <Icon size={17} />
+                      {label}
+                    </span>
+                    <strong>{elapsedClock(times[mode])}</strong>
+                  </button>
+                );
+              })}
             </div>
             <dl className="summary">
               <div>
@@ -261,13 +319,13 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
             )}
             <button
               className="status-edit"
-              aria-label="공부 상태 설정"
+              aria-label="상태메시지 설정"
               aria-haspopup="dialog"
               disabled={busy || offline}
               onClick={() => setPopup("status")}
             >
               <MessageCircle size={19} />
-              <bdi>{myStatus || "공부 상태 설정"}</bdi>
+              <bdi>{myStatus || "상태메시지 설정"}</bdi>
               <Pencil size={15} />
             </button>
             <div className="dialog-actions">
@@ -355,9 +413,8 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         />
       )}
       {popup === "leave" && active && (
-        <Modal label="퇴실 확인" close={close}>
+        <Modal label="퇴실 확인" kind="leave-dialog" close={close}>
           <h2>{pad(active.seat)}번 좌석에서 퇴실할까요?</h2>
-          <p>지금까지의 공부 시간이 영수증에 기록되고, 다른 사람이 이 자리를 이용할 수 있어요.</p>
           <div className="dialog-actions">
             <button className="secondary" onClick={close}>
               계속 공부하기

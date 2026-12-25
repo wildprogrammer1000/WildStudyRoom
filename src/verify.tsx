@@ -4,6 +4,7 @@ import { Brand } from "./brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, DoorOpen, ReceiptText } from "lucide-react";
 import type { Receipt } from "../lib/room";
+import { StudyChart } from "./study-chart";
 import { ticketData } from "./save-receipt";
 import { countdown, elapsed } from "./time";
 import { useRoom } from "./use-room";
@@ -88,19 +89,23 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
                   공부 기록 인증
                 </h2>
                 <span className={active ? "in-session" : ""}>
-                  {error ? "확인 중" : active ? "공부 중" : "이용 완료"}
+                  {error ? "확인 중" : active ? "이용 중" : "이용 완료"}
                 </span>
               </div>
-              <div className="verify-time">
-                {active ? (
-                  <LiveTime receipt={receipt} refresh={refresh} />
-                ) : (
-                  <>
-                    <span>총 이용 시간</span>
-                    <strong>{elapsed((receipt.leftAt ?? receipt.endsAt) - receipt.startedAt)}</strong>
-                  </>
-                )}
-              </div>
+              {data.summary ? (
+                <StudyChart summary={data.summary} />
+              ) : (
+                <div className="verify-time">
+                  {active ? (
+                    <LiveTime receipt={receipt} refresh={refresh} />
+                  ) : (
+                    <>
+                      <span>총 이용 시간</span>
+                      <strong>{elapsed((receipt.leftAt ?? receipt.endsAt) - receipt.startedAt)}</strong>
+                    </>
+                  )}
+                </div>
+              )}
               <dl>
                 {data.fields
                   .filter(([label]) => label !== "공부 시간")
@@ -127,7 +132,9 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
             <p role="status">영수증을 확인하고 있어요.</p>
           ) : (
             <p className="verify-note">
-              서버에 기록된 스터디카페 이용 시간이에요.
+              {data?.summary
+                ? "순공시간은 이용자가 선택한 공부 모드의 합계예요."
+                : "서버에 기록된 스터디카페 이용 시간이에요."}
               <br />
               실제 집중 시간을 측정한 값은 아니에요.
             </p>

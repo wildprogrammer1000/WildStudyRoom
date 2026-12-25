@@ -163,11 +163,6 @@
 }
 
 /* OBS frames must fit all four (or six portrait) rows even when every seat has a message. */
-@media (3/4 < aspect-ratio <= 6/5) {
-  .board .map:has(.with-status) {
-    height: min(94dvh, 105vw);
-  }
-}
 @media (min-width: 931px) {
   .live:has(.with-status) .top {
     height: max(54px, 8.5vh);

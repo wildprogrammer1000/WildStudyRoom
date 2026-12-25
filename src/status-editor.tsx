@@ -38,10 +38,10 @@ export function StatusEditor({
   }
 
   return (
-    <Modal label="공부 상태 설정" kind="status-dialog" close={close}>
+    <Modal label="상태메시지 설정" kind="status-dialog" close={close}>
       <h2>
         <MessageCircle />
-        공부 상태 설정
+        상태메시지 설정
       </h2>
       <p id="status-info">
         퇴실 전까지 내 좌석 위에 말풍선으로 보여요. 방송 화면에도 공개되니 개인 정보는 적지 마세요.

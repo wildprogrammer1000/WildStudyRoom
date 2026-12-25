@@ -87,7 +87,7 @@ test("extension previews, then syncs one visit to another tab, the broadcast and
   await expect(verified.locator(".verify-content dl")).toContainText("추가 연장+1시간 30분연장 횟수2회");
   await button(page, "퇴실하기").click();
   await button(page.locator("dialog"), "퇴실하기").click();
-  await expect(page.locator(".paper")).toContainText("공부 시간");
+  await expect(page.locator(".paper")).toContainText("순공시간");
   await expect(verified.locator(".verify-heading")).toContainText("이용 완료");
   await page.keyboard.press("Escape");
   await button(page, "내 영수증").click();
@@ -163,6 +163,9 @@ test("expiry closes an unconfirmed extension and shows the completed receipt", a
     leftAt: null,
     extendedMinutes: 30,
     extensionCount: 1,
+    restStartedAt: endsAt - 15 * 60000,
+    restMs: 15 * 60000,
+    modeRevision: 3,
   };
   let expired = false;
   await page.routeWebSocket("**/api/ws", () => {});
@@ -186,7 +189,8 @@ test("expiry closes an unconfirmed extension and shows the completed receipt", a
   await button(page, "+2시간").click();
   expired = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.locator(".paper")).toContainText("공부 시간1시간 30분");
+  await expect(page.locator(".study-chart")).toContainText("총 이용 01:30:00");
+  await expect(page.locator(".study-slice")).toHaveText(["순공시간67%01:00:00", "휴식시간33%00:30:00"]);
   await expect(page.locator(".paper")).toContainText("추가 연장+30분연장 횟수1회");
   await expect(page.locator(".studying")).toHaveCount(0);
   await page.keyboard.press("Escape");

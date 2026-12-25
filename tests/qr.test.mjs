@@ -33,3 +33,39 @@ test("receipt reflects scheduled and actual exit across midnight without changin
   const expired = ticketData(receipt, receipt.endsAt);
   assert.equal(Object.fromEntries(expired.fields)["공부 시간"], "1시간");
 });
+
+test("completed study summaries use actual times and never invent breaks for legacy receipts", () => {
+  const tracked = {
+    ...receipt,
+    restMs: 5 * 60000,
+    restStartedAt: start + 25 * 60000,
+    leftAt: start + 30 * 60000,
+  };
+  const summary = ticketData(tracked, receipt.endsAt).summary;
+  assert.equal(summary.total, "00:30:00");
+  assert.deepEqual(
+    summary.rows.map((r) => [r.time, r.percent]),
+    [
+      ["00:20:00", 67],
+      ["00:10:00", 33],
+    ],
+  );
+  assert.equal(ticketData(receipt, receipt.endsAt).summary, null);
+  assert.equal(ticketData({ ...receipt, restMs: 0 }, start).summary, null);
+  for (const [ms, expected] of [
+    [0, [100, 0]],
+    [3600000, [0, 100]],
+  ]) {
+    const data = ticketData({ ...receipt, restMs: ms }, receipt.endsAt);
+    assert.deepEqual(
+      data.summary.rows.map((r) => r.percent),
+      expected,
+    );
+  }
+  const zero = ticketData({ ...receipt, restMs: 0, leftAt: start }, start).summary;
+  assert.equal(zero.empty, true);
+  assert.deepEqual(
+    zero.rows.map((r) => r.percent),
+    [0, 0],
+  );
+});

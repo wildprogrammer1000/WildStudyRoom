@@ -38,6 +38,15 @@ function watchClient(...pages) {
 test.describe("server-rendered pages without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
+  test("the brand links back to the kiosk without JavaScript", async ({ page, baseURL }) => {
+    await page.goto("/pomodoro");
+    const home = page.getByRole("link", { name: "야생 온라인 스터디카페 홈" });
+    await expect(home).toHaveAttribute("href", "/");
+    await home.locator("img").click();
+    await expect(page).toHaveURL(baseURL + "/");
+    await expect(page.locator(".enter")).toBeVisible();
+  });
+
   test("the kiosk and streamer routes serve seat markup, fonts and security headers", async ({
     page,
     request,
@@ -50,6 +59,7 @@ test.describe("server-rendered pages without JavaScript", () => {
     await expect(page.locator("h1")).toHaveText("야생 온라인 스터디카페");
     await expect(page.locator(".desk")).toHaveCount(24);
     await expect(page.locator(".enter")).toHaveText("입실하기");
+    await expect(page.locator(".attendance strong")).toHaveText([/^[\d,]+명$/, /^\d+명$/]);
     for (const file of ["Galmuri11-Bold.woff2", "Pretendard.woff2"]) {
       const font = await request.get("/fonts/" + file);
       expect(font.status()).toBe(200);
@@ -91,7 +101,7 @@ test.describe("server-rendered pages without JavaScript", () => {
       const response = await page.goto(url);
       expect(response.status()).toBe(200);
       expect(response.headers()["x-robots-tag"]).toContain("noindex");
-      await expect(page.locator(".verify-heading span")).toHaveText("공부 중");
+      await expect(page.locator(".verify-heading span")).toHaveText("이용 중");
       await expect(page.locator(".verify-content dl")).toContainText("17번");
       await expect(page.locator(".verify-content dl")).toContainText("1시간 30분");
       await expect(page.locator(".verify-content dl")).toContainText("퇴실 예정");
@@ -103,7 +113,7 @@ test.describe("server-rendered pages without JavaScript", () => {
     await page.reload();
     await expect(page.locator(".verify-heading span")).toHaveText("이용 완료");
     await expect(page.locator(".verify-content dl")).toContainText("퇴실 시간");
-    await expect(page.locator(".verify-time")).toContainText("총 이용 시간");
+    await expect(page.locator(".study-chart")).toContainText("총 이용");
     expect(await page.context().cookies()).toHaveLength(0);
   });
 });
@@ -186,7 +196,7 @@ test("seat board, personal message, receipt QR and public record follow one visi
   expect(decode(await downloadPng(page, "이미지 저장"))).toBe(link);
   await page.getByRole("button", { name: "확인", exact: true }).click();
   await viewer.goto(link);
-  await expect(viewer.locator(".verify-heading span")).toHaveText("공부 중");
+  await expect(viewer.locator(".verify-heading span")).toHaveText("이용 중");
   await expect(viewer.locator(".guest,.inbox,.controls")).toHaveCount(0);
   await visitor.locator(".desk.taken").click();
   await visitor.getByText("응원 메시지 보내기").click();
@@ -250,6 +260,119 @@ test("device QR and saved backup QR open the same guest once, without silent log
   }
   await page.getByText("퇴실하기").click();
   await page.locator("dialog").getByText("퇴실하기").click();
-  await expect(page.locator(".paper")).toContainText("공부 시간");
+  await expect(page.locator(".paper")).toContainText("순공시간");
   expect(errors).toEqual([]);
+});
+
+test("daily and current users update on the kiosk and both live views without counting repeat entries", async ({
+  page,
+  context,
+  request,
+}) => {
+  const { todayUsers, seats } = await (await request.get("/api/room")).json();
+  const live = await context.newPage();
+  const board = await context.newPage();
+  await page.setViewportSize({ width: 320, height: 690 });
+  await Promise.all([page.goto("/"), live.goto("/live"), board.goto("/live/seats")]);
+  async function check(daily, current) {
+    for (const view of [page, live, board]) {
+      const stats = view.getByRole("group", { name: "이용자 현황" });
+      await expect(stats.locator("strong")).toHaveText([
+        daily.toLocaleString("ko-KR") + "명",
+        current + "명",
+      ]);
+      await expect(stats).toBeInViewport({ ratio: 1 });
+    }
+  }
+  await check(todayUsers, seats.length);
+  const seat = Array.from({ length: 24 }, (_, i) => i + 1).find(
+    (n) => !seats.some((info) => info.seat === n),
+  );
+  for (let i = 0; i < 2; i++) {
+    const response = await request.post("/api/room", { data: { seat, minutes: 30 } });
+    expect(response.ok()).toBe(true);
+    const { active } = await response.json();
+    await check(todayUsers + 1, seats.length + 1);
+    expect((await request.delete("/api/room", { data: { id: active.id } })).ok()).toBe(true);
+    await check(todayUsers + 1, seats.length);
+  }
+  for (const [width, height] of [
+    [800, 800],
+    [390, 844],
+    [640, 360],
+  ]) {
+    await board.setViewportSize({ width, height });
+    await expect(board.locator(".attendance")).toBeInViewport({ ratio: 1 });
+    await expect(board.locator(".wall")).toBeInViewport({ ratio: 1 });
+    const fits = await board.evaluate(
+      () =>
+        document.documentElement.scrollHeight <= innerHeight &&
+        document.documentElement.scrollWidth <= innerWidth,
+    );
+    expect(fits, `Seat board at ${width}×${height}`).toBe(true);
+  }
+});
+
+test("study and rest clocks sync across tabs, persist and match the final ticket, PNG and QR", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/");
+  await page.locator(".desk").nth(6).click();
+  await page.locator(".enter").click();
+  const link = await page.locator(".receipt-code").getAttribute("href");
+  await expect(page.locator(".study-chart")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const study = page.getByRole("button", { name: "공부 모드", exact: true });
+  const rest = page.getByRole("button", { name: "휴식 모드", exact: true });
+  await expect(study).toHaveAttribute("aria-pressed", "true");
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.locator(".study-modes .study")).toHaveAttribute("aria-pressed", "true");
+  await expect(study.locator("strong")).not.toHaveText("00:00:00");
+  await rest.click();
+  await expect(other.locator(".study-modes .rest")).toHaveAttribute("aria-pressed", "true");
+  const frozen = await study.locator("strong").textContent();
+  await page.reload();
+  await expect(rest).toHaveAttribute("aria-pressed", "true");
+  await expect(rest.locator("strong")).not.toHaveText("00:00:00");
+  await expect(study.locator("strong")).toHaveText(frozen);
+  await other.locator(".study-modes .study").click();
+  await expect(study).toHaveAttribute("aria-pressed", "true");
+  await rest.click();
+  await expect(rest).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "퇴실하기" }).click();
+  const checkout = page.waitForResponse(
+    (r) => r.url().endsWith("/api/room") && r.request().method() === "DELETE",
+  );
+  await page.locator("dialog").getByText("퇴실하기").click();
+  const { checkedOut } = await (await checkout).json();
+  const total = checkedOut.leftAt - checkedOut.startedAt;
+  const studyMs = total - checkedOut.restMs;
+  const percent = Math.round((studyMs / total) * 100);
+  expect(studyMs).toBeGreaterThanOrEqual(1000);
+  expect(checkedOut.restMs).toBeGreaterThanOrEqual(1000);
+  await expect(page.getByRole("heading", { name: "오늘의 공부" })).toBeVisible();
+  const chart = page.locator(".study-chart");
+  await expect(chart.locator("small")).toHaveText([percent + "%", 100 - percent + "%"]);
+  await expect(chart.locator(".study-pie")).toHaveCSS("background-image", /conic-gradient/);
+  const result = await chart.textContent();
+  const png = await downloadPng(page, "이미지 저장");
+  expect(decode(png)).toBe(link);
+  const { data } = PNG.sync.read(png);
+  for (const color of ["7054e9ff", "ffb34eff"]) expect(data.includes(Buffer.from(color, "hex"))).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "내 영수증" }).click();
+  await expect(page.locator(".stats")).toContainText("누적 순공시간");
+  await page.locator(".record-date").click();
+  await expect(chart).toHaveText(result);
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.locator(".ticket-dialog").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.goto(link);
+  await expect(chart).toHaveText(result);
+  await expect(page.locator(".study-modes")).toHaveCount(0);
+  await other.close();
 });

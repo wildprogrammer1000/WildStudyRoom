@@ -61,6 +61,21 @@ function validSeat(seat: unknown): seat is number {
 
 function readChange(method: string | undefined, body: Record<string, unknown>): Change | null {
   const { seat, minutes, id, expectedEndsAt } = body;
+  if (method === "PATCH" && "mode" in body) {
+    const { mode, expectedRevision } = body;
+    if (
+      typeof id !== "string" ||
+      !receiptId.test(id) ||
+      (mode !== "study" && mode !== "rest") ||
+      typeof expectedRevision !== "number" ||
+      !Number.isSafeInteger(expectedRevision) ||
+      expectedRevision < 0 ||
+      minutes !== undefined ||
+      expectedEndsAt !== undefined
+    )
+      return null;
+    return { kind: "mode", id: id.toLowerCase(), mode, expectedRevision };
+  }
   if (method === "PATCH") {
     if (
       typeof id !== "string" ||
@@ -96,16 +111,19 @@ export async function api(
   const cheers = pathname === "/api/cheers";
   const status = pathname === "/api/status";
   const verification = pathname.startsWith("/api/verify/");
+  const timer = pathname === "/api/timer";
   const room = pathname === "/api/room";
   const readOnly = ["/api/history", "/api/seats", "/api/version"].includes(pathname);
-  if (!room && !devices && !cheers && !status && !verification && !readOnly) {
+  if (!timer && !room && !devices && !cheers && !status && !verification && !readOnly) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
-  const methods = room
-    ? ["GET", "POST", "PATCH", "DELETE"]
-    : devices || cheers || status
-      ? ["POST"]
-      : ["GET"];
+  const methods = timer
+    ? ["GET", "POST"]
+    : room
+      ? ["GET", "POST", "PATCH", "DELETE"]
+      : devices || cheers || status
+        ? ["POST"]
+        : ["GET"];
   if (!methods.includes(req.method ?? "")) {
     res.setHeader("Allow", methods.join(", "));
     return fail(405, "지원하지 않는 요청 방식이에요.");
@@ -116,8 +134,9 @@ export async function api(
     // A receipt's full random UUID is the read-only share link. Never use the
     // eight-character display number or a public occupancy marker for lookup.
     const id = pathname.slice("/api/verify/".length);
-    const receipt = receiptId.test(id) ? store.verify(id.toLowerCase()) : null;
-    return receipt ? json(res, 200, { now: Date.now(), receipt }) : fail(404, "영수증을 찾을 수 없어요.");
+    const now = Date.now();
+    const receipt = receiptId.test(id) ? store.verify(id.toLowerCase(), now) : null;
+    return receipt ? json(res, 200, { now, receipt }) : fail(404, "영수증을 찾을 수 없어요.");
   }
   if (!reading) {
     const origin = publicOrigin ?? `http://${req.headers.host}`;
@@ -128,6 +147,25 @@ export async function api(
       return fail(415, "잘못된 요청 형식이에요.");
     }
     if (Number(req.headers["content-length"]) > 1024) return fail(413, "요청이 너무 길어요.");
+  }
+
+  if (timer) {
+    const source = url.searchParams.get("source");
+    if (reading) {
+      if (source === null) {
+        const result = store.timers.lookup(req.headers.authorization);
+        return result ? json(res, 200, result) : fail(401, "방송 제어 키가 필요해요.");
+      }
+      const snapshot = store.timers.read(source);
+      return snapshot ? json(res, 200, snapshot) : fail(404, "송출 주소를 확인해 주세요.");
+    }
+    if (source !== null) return fail(403, "송출 주소는 읽기 전용이에요.");
+    const body = await readBody(req).catch(() => null);
+    if (!body) return fail(400, "타이머 요청을 확인해 주세요.");
+    const result = store.timers.control(req.headers.authorization, body);
+    if (!result.snapshot) return fail(result.status, result.error);
+    if (body.action !== "open") events.timer(result.snapshot);
+    return json(res, 200, result.snapshot);
   }
 
   const secure = publicOrigin?.startsWith("https:") ?? false;

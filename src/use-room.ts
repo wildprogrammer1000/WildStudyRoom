@@ -29,7 +29,7 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
     if (state.now < latest.current) return;
     latest.current = state.now;
     offset.current = state.now - Date.now();
-    setSnapshot({ now: state.now, seats: state.seats });
+    setSnapshot({ now: state.now, seats: state.seats, todayUsers: state.todayUsers });
     setNow(state.now);
     setOffline(false);
   }, []);
@@ -145,5 +145,14 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
       void refresh();
     }
   }
-  return { room, seats: snapshot?.seats, now, busy, offline, refresh, change };
+  return {
+    room,
+    seats: snapshot?.seats,
+    todayUsers: snapshot?.todayUsers,
+    now,
+    busy,
+    offline,
+    refresh,
+    change,
+  };
 }

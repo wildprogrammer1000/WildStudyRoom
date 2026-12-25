@@ -1,10 +1,79 @@
 import QRCode from "qrcode";
-import type { Receipt } from "../lib/room";
-import { dateText, timeText, pad, duration, elapsed } from "./time.ts";
+import { visitTimes, type Receipt } from "../lib/room.ts";
+import { dateText, timeText, pad, duration, elapsed, elapsedClock } from "./time.ts";
 
 const ink = "#292746";
 const violet = "#7054e9";
 const muted = "#66627e";
+
+function studySummary(receipt: Receipt, now: number) {
+  const { total, study, rest } = visitTimes(receipt, now);
+  // Allocate the fractional second once so the displayed parts add up to the total.
+  const extra = Math.floor(total / 1000) - Math.floor(study / 1000) - Math.floor(rest / 1000);
+  const studySeconds = Math.floor(study / 1000) + (study % 1000 >= rest % 1000 ? extra : 0);
+  const restSeconds = Math.floor(total / 1000) - studySeconds;
+  const fraction = total ? study / total : 0;
+  const percent = Math.round(fraction * 100);
+  return {
+    total: elapsedClock(total),
+    fraction,
+    empty: total === 0,
+    rows: [
+      { label: "순공시간", time: elapsedClock(studySeconds * 1000), percent, color: violet },
+      {
+        label: "휴식시간",
+        time: elapsedClock(restSeconds * 1000),
+        percent: total ? 100 - percent : 0,
+        color: "#ffb34e",
+      },
+    ],
+  };
+}
+
+export type StudySummary = ReturnType<typeof studySummary>;
+
+function drawStudy(ctx: CanvasRenderingContext2D, data: StudySummary, top: number) {
+  ctx.save();
+  ctx.translate(56, top);
+  ctx.textAlign = "left";
+  ctx.fillStyle = ink;
+  ctx.font = '700 19px "Pretendard", sans-serif';
+  ctx.fillText("오늘의 공부", 0, 34);
+  ctx.textAlign = "right";
+  ctx.fillStyle = muted;
+  ctx.font = '600 15px "Pretendard", sans-serif';
+  ctx.fillText("총 이용 " + data.total, 328, 34);
+  const start = -Math.PI / 2;
+  ctx.fillStyle = data.empty ? "#e7e4ef" : data.rows[1].color;
+  ctx.beginPath();
+  ctx.arc(45, 97, 44, 0, 2 * Math.PI);
+  ctx.fill();
+  if (data.fraction > 0) {
+    ctx.fillStyle = data.rows[0].color;
+    ctx.beginPath();
+    ctx.moveTo(45, 97);
+    ctx.arc(45, 97, 44, start, start + 2 * Math.PI * data.fraction);
+    ctx.fill();
+  }
+  data.rows.forEach(({ label, time, percent, color }, index) => {
+    const y = 83 + index * 39;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(115, y - 6, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.textAlign = "left";
+    ctx.font = '650 16px "Pretendard", sans-serif';
+    ctx.fillText(label, 128, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = muted;
+    ctx.fillText(percent + "%", 231, y);
+    ctx.fillStyle = index ? ink : violet;
+    ctx.font = '750 19px "Pretendard", sans-serif';
+    ctx.fillText(time, 328, y);
+  });
+  ctx.restore();
+}
 
 function drawCat(ctx: CanvasRenderingContext2D) {
   const pixels = [
@@ -69,19 +138,22 @@ export function ticketData(receipt: Receipt, now: number) {
     ["입실 시간", timeText(startedAt)],
     [done ? "퇴실 시간" : "퇴실 예정", timeText(end, startedAt)],
   ];
-  if (done) fields.push(["공부 시간", elapsed(end - startedAt)]);
-  return { ticket, fields };
+  // Do not invent a study/rest ratio for old, untracked receipts.
+  const summary = done && receipt.restMs != null ? studySummary(receipt, now) : null;
+  if (done && !summary) fields.push(["공부 시간", elapsed(end - startedAt)]);
+  return { ticket, fields, summary };
 }
 
 export async function saveReceipt(receipt: Receipt, now: number): Promise<void> {
-  const { ticket, fields } = ticketData(receipt, now);
+  const { ticket, fields, summary } = ticketData(receipt, now);
 
   await Promise.all([
     document.fonts.load('700 28px "Galmuri"', "야생"),
     document.fonts.load('700 18px "Pretendard"', "이용권 01"),
   ]);
   const canvas = document.createElement("canvas");
-  const divider = 210 + fields.length * 42;
+  const fieldsTop = summary ? 183 + 160 : 183;
+  const divider = fieldsTop + 27 + fields.length * 42;
   const height = divider + 203;
   canvas.width = 440 * 3;
   canvas.height = height * 3;
@@ -105,7 +177,7 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   ctx.fill();
   ctx.strokeStyle = "#bcb8cb";
   ctx.setLineDash([5, 5]);
-  for (const y of [183, divider]) {
+  for (const y of [183, ...(summary ? [fieldsTop] : []), divider]) {
     ctx.beginPath();
     ctx.moveTo(56, y);
     ctx.lineTo(384, y);
@@ -119,9 +191,10 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   ctx.fillText("야생", 220, 130);
   ctx.fillStyle = violet;
   ctx.font = '700 15px "Pretendard", sans-serif';
-  ctx.fillText("온라인 스터디카페 · 공부 영수증", 220, 158);
+  ctx.fillText("온라인 스터디카페", 220, 158);
+  if (summary) drawStudy(ctx, summary, 183);
   fields.forEach(([label, value], i) => {
-    const y = 224 + i * 42;
+    const y = fieldsTop + 41 + i * 42;
     ctx.textAlign = "left";
     ctx.fillStyle = muted;
     ctx.font = '500 17px "Pretendard", sans-serif';

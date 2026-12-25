@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Palette } from "lucide-react";
+import { sourcePattern } from "../lib/pomodoro";
 import { TIMER_SOURCE } from "../lib/streamer";
+import { useBroadcastTimer } from "./use-broadcast-timer";
 import { BroadcastFrame } from "./fullscreen";
 import { Pomodoro } from "./pomodoro";
 import { Modal } from "./receipts";
@@ -19,8 +21,11 @@ function parseColor(value: string | null) {
   return value && /^[0-9a-f]{6}$/i.test(value) ? "#" + value.toLowerCase() : "";
 }
 
-export function timerSourceUrl(color: string) {
-  return color ? TIMER_SOURCE + "?bg=" + color.slice(1) : TIMER_SOURCE;
+export function timerSourceUrl(color: string, source?: string) {
+  const params = new URLSearchParams();
+  if (color) params.set("bg", color.slice(1));
+  if (source) params.set("source", source);
+  return TIMER_SOURCE + (params.size ? "?" + params : "");
 }
 
 function savePreference(color: string) {
@@ -106,12 +111,38 @@ export function ChromaPicker({ color, select }: { color: string; select: (color:
 }
 
 export default function TimerSource() {
-  const color = parseColor(useSearchParams().get("bg"));
+  const params = useSearchParams();
+  const color = parseColor(params.get("bg"));
+  const source = params.get("source");
+  return source !== null ? (
+    <ObsTimer key={source} source={source} color={color} />
+  ) : (
+    <TimerPopup color={color} />
+  );
+}
+
+function ObsTimer({ source, color }: { source: string; color: string }) {
+  const live = useBroadcastTimer("obs", source);
+  return (
+    <main className="broadcast-frame pom-source" style={{ backgroundColor: color }}>
+      {!sourcePattern.test(source) || live.error ? (
+        <div className="pom-digits" role="status" aria-label="송출 주소를 확인해 주세요.">
+          --:--
+        </div>
+      ) : (
+        <Pomodoro view="preview" live={live} />
+      )}
+    </main>
+  );
+}
+
+function TimerPopup({ color }: { color: string }) {
+  const live = useBroadcastTimer("popup");
   const [draft, setDraft] = useState<string | null>(null);
   const close = () => setDraft(null);
   return (
     <BroadcastFrame className="pom-source" backgroundColor={color}>
-      <Pomodoro view="source" onChromaKey={() => setDraft(color)} />
+      <Pomodoro view="source" live={live} onChromaKey={() => setDraft(color)} />
       {draft !== null && (
         <Modal label="크로마키 설정" kind="chroma-dialog" close={close}>
           <h2>

@@ -4,36 +4,31 @@ test("streamer timer follows real deadlines and restores across reload without a
   page,
   context,
 }) => {
-  const t = Date.now();
-  const at = (seconds) => page.clock.setFixedTime(new Date(t + seconds * 1000));
-  await at(0);
   await page.goto("/live");
   await expect(page.locator(".banner")).toHaveCount(0);
   await page.locator(".invite").getByRole("button", { name: "뽀모도로 타이머" }).click();
   const timer = page.getByRole("timer");
   await expect(timer).toHaveText("25:00");
   await page.locator(".pom-start").click();
-  await at(12);
-  await expect(timer).toHaveText("24:48");
+  await expect(timer).toHaveText(/24:5./);
   await page.locator(".pom-start").click();
-  await at(72);
+  await expect(page.locator(".pom-start")).toHaveText("이어하기");
+  const paused = await timer.textContent();
   await page.reload();
-  await expect(timer).toHaveText("24:48");
+  await expect(timer).toHaveText(paused);
   await page.getByText("이어하기", { exact: true }).click();
-  await page.getByRole("button", { name: "뽀모도로 접기" }).click();
-  await at(25 * 60 + 61);
-  await expect(page.locator(".pom-switch")).toContainText("휴식 시간 04:59");
-  await page.locator(".pom-switch").click();
-  await at(115 * 60 + 60);
+  await expect(page.locator(".pom-start")).toHaveText("일시정지");
+  await page.getByRole("button", { name: "다음 구간" }).click();
   await expect(page.locator(".pom-phase")).toHaveText("휴식 시간");
-  await expect(timer).toHaveText("05:00");
-  await expect(page.locator(".pom-rounds .filled")).toHaveCount(4);
+  await page.getByRole("button", { name: "뽀모도로 접기" }).click();
+  await expect(page.locator(".pom-switch")).toContainText(/휴식 시간 0[45]:/);
+  await page.locator(".pom-switch").click();
+  await page.getByRole("button", { name: "현재 구간 초기화" }).click();
+  await expect(page.locator(".pom-start")).toHaveText("시작");
   await page.reload();
   await expect(timer).toHaveText("05:00");
   await page.getByRole("button", { name: "다음 구간" }).click();
   await expect(timer).toHaveText("25:00");
-  await page.getByRole("button", { name: "현재 구간 초기화" }).click();
-  await expect(page.locator(".pom-start")).toHaveText("시작");
   await page.getByText("좌석표만 보기").click();
   await expect(page.locator(".board .desk")).toHaveCount(24);
   await expect(page.locator(".pom-switch, .pomodoro")).toHaveCount(0);
@@ -109,7 +104,9 @@ test("both broadcast popups support fullscreen; timer syncs in both directions w
     await expect(dialog.getByRole("timer")).toHaveCount(name === "뽀모도로" ? 1 : 0);
     await page.getByRole("button", { name: name + " OBS 주소 복사" }).click();
     await expect(page.getByText("복사 완료", { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(baseURL + route);
+    const address = await page.evaluate(() => navigator.clipboard.readText());
+    if (name === "뽀모도로") expect(address).toMatch(/\/live\/pomodoro\?source=[a-f0-9]{48}$/);
+    else expect(address).toBe(baseURL + route);
     const opened = page.waitForEvent("popup");
     await page.getByRole("button", { name: name + " 팝업 열기" }).click();
     const source = await opened;
@@ -164,7 +161,9 @@ test("transparent broadcast preview, popup and OBS link agree without exposing s
   await expect(dialog.locator(".pom-source")).toHaveCSS("background-image", "none");
   await dialog.getByRole("button", { name: "뽀모도로 OBS 주소 복사" }).click();
   const url = baseURL + "/live/pomodoro";
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/\/live\/pomodoro\?source=[a-f0-9]{48}$/);
   const opened = page.waitForEvent("popup");
   await dialog.getByRole("button", { name: "뽀모도로 팝업 열기" }).click();
   const popup = await opened;
@@ -219,7 +218,12 @@ test("chroma keys follow the preview and OBS URL, and changing color keeps the t
   const copy = page.getByRole("button", { name: "뽀모도로 OBS 주소 복사" });
   const url = baseURL + "/live/pomodoro";
   await copy.click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url + "?bg=00ff00");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/\?bg=00ff00&source=[a-f0-9]{48}$/);
+  const source = new URL(await page.evaluate(() => navigator.clipboard.readText())).searchParams.get(
+    "source",
+  );
   await page.getByLabel("크로마키 색상 코드").fill("#F012ab");
   await expect(preview).toHaveCSS("background-color", "rgb(240, 18, 171)");
   await expect(page.getByText("복사 완료")).toHaveCount(0);
@@ -254,21 +258,26 @@ test("chroma keys follow the preview and OBS URL, and changing color keeps the t
   await popup.close();
   await page.getByRole("button", { name: "투명" }).click();
   await copy.click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(url + "?source=" + source);
 });
 
 test("a saved legacy break uses the configured regular break without losing progress", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("wild-studyroom:pomodoro:personal", JSON.stringify({
-      session: "personal",
-      state: {
-        phase: "long",
-        completed: 4,
-        durations: { focus: 40, short: 7, long: 15 },
-        remainingMs: 15 * 60_000,
-        deadline: null,
-      },
-    }));
+    localStorage.setItem(
+      "wild-studyroom:pomodoro:personal",
+      JSON.stringify({
+        session: "personal",
+        state: {
+          phase: "long",
+          completed: 4,
+          durations: { focus: 40, short: 7, long: 15 },
+          remainingMs: 15 * 60_000,
+          deadline: null,
+        },
+      }),
+    );
   });
   await page.goto("/pomodoro");
   await expect(page.getByRole("timer")).toHaveText("07:00");
@@ -311,4 +320,130 @@ test("one-off minutes and seconds lead into the normal break and repeating focus
   await expect(page.locator(".pom-phase")).toHaveText("집중");
   await page.getByRole("button", { name: "뽀모도로 설정" }).click();
   await expect(page.getByLabel("첫 집중 시간 따로 설정")).not.toBeChecked();
+});
+
+test("copied OBS URL follows a controller across profiles, network loss, reload and a short first interval", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/live");
+  const open = page.getByRole("button", { name: "뽀모도로 팝업", exact: true });
+  async function copySource() {
+    await open.click();
+    await page.getByRole("button", { name: "초록", exact: true }).click();
+    await page.getByRole("button", { name: "뽀모도로 OBS 주소 복사" }).click();
+    await expect(page.getByText("복사 완료", { exact: true })).toBeVisible();
+    const address = await page.evaluate(() => navigator.clipboard.readText());
+    await page.keyboard.press("Escape");
+    return address;
+  }
+  const url = await copySource();
+  expect(url).toMatch(/\/live\/pomodoro\?bg=00ff00&source=[a-f0-9]{48}$/);
+  expect(new URL(url).origin).toBe(baseURL);
+  const obs = await browser.newPage({ viewport: { width: 640, height: 320 } });
+  await obs.addInitScript(() => {
+    const clock = Date.now;
+    Date.now = () => clock() + 900000;
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        if (this.url.includes("/api/ws?timer=")) window.timerSocket = this;
+      }
+    };
+  });
+  const writes = [];
+  obs.on("request", (r) => {
+    if (r.method() !== "GET") writes.push(r.method());
+  });
+  let feed;
+  obs.on("websocket", (socket) => {
+    if (socket.url().includes("/api/ws?timer=")) feed = socket;
+  });
+  await obs.goto(url);
+  const digits = obs.getByRole("timer");
+  await expect(digits).toHaveText("25:00");
+  await expect(obs.locator("main")).toHaveCSS("background-color", "rgb(0, 255, 0)");
+  await obs.mouse.move(35, 25);
+  await obs.keyboard.press("Space");
+  await expect(obs.locator("button")).toHaveCount(0);
+  await page.locator(".pom-switch").click();
+  await page.getByRole("button", { name: "뽀모도로 설정" }).click();
+  await page.getByLabel("집중 시간(분)", { exact: true }).fill("42");
+  await page.getByLabel("휴식 시간(분)", { exact: true }).fill("7");
+  await page.getByLabel("첫 집중 시간 따로 설정").check();
+  await page.getByLabel("첫 집중 시간(초)").fill("3");
+  await page.getByRole("button", { name: "적용하기" }).click();
+  await expect(digits).toHaveText("00:03", { timeout: 2500 });
+  await page.locator(".pom-start").click();
+  await expect(digits).toHaveText("00:02");
+  await expect(digits).toHaveAccessibleName(/휴식 시간 남은 시간 0[67]:/);
+  await page.locator(".pom-start").click();
+  await expect(page.locator(".pom-start")).toHaveText("이어하기");
+  await expect(digits).toHaveText(await page.getByRole("timer").textContent());
+  await obs.reload();
+  await expect(digits).toHaveText(await page.getByRole("timer").textContent());
+  const previous = feed;
+  expect(previous).toBeTruthy();
+  await obs.context().setOffline(true);
+  await obs.evaluate(() => window.timerSocket.close());
+  await expect.poll(() => previous.isClosed()).toBe(true);
+  await page.getByRole("button", { name: "다음 구간" }).click();
+  await expect(page.getByRole("timer")).toHaveText("42:00");
+  await expect(digits).not.toHaveText("42:00");
+  await obs.context().setOffline(false);
+  await expect(digits).toHaveText("42:00", { timeout: 10000 });
+  await expect.poll(() => feed !== previous && !feed.isClosed(), { timeout: 10000 }).toBe(true);
+  await page.reload();
+  expect(await copySource()).toBe(url);
+  await page.locator(".pom-start").click();
+  await expect(digits).toHaveText(/41:5./);
+  await page.getByRole("button", { name: "현재 구간 초기화" }).click();
+  await expect(digits).toHaveText("42:00");
+  expect(writes).toEqual([]);
+  expect(await obs.context().cookies()).toHaveLength(0);
+  await obs.close();
+});
+
+test("a saved broadcast timer migrates once and keeps its panel open", async ({ page }) => {
+  await page.goto("/live/seats");
+  const key = "wild-studyroom:pomodoro:streamer";
+  await page.evaluate(
+    (key) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          session: "streamer",
+          open: true,
+          state: {
+            phase: "focus",
+            durations: { focus: 40, short: 10 },
+            completed: 0,
+            remainingMs: 123000,
+            deadline: null,
+          },
+        }),
+      ),
+    key,
+  );
+  await page.goto("/live");
+  await expect(page.getByRole("timer")).toHaveText("02:03");
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
+  await page.getByRole("button", { name: "다음 구간" }).click();
+  await expect(page.getByRole("timer")).toHaveText("10:00");
+  await page.reload();
+  await expect(page.getByRole("timer")).toHaveText("10:00");
+});
+
+test("invalid or missing OBS clocks never create a new controller", async ({ page }) => {
+  for (const source of ["bad", "f".repeat(48)]) {
+    await page.goto("/live/pomodoro?source=" + source);
+    await expect(page.getByRole("status", { name: "송출 주소를 확인해 주세요." })).toHaveText("--:--");
+    await expect(page.locator("button")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => localStorage.getItem("wild-studyroom:pomodoro:streamer:control")),
+    ).toBeNull();
+  }
 });

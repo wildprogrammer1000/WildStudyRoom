@@ -1,6 +1,6 @@
 import { Brand } from "./brand";
 import type { ReactNode } from "react";
-import { Check, DoorOpen } from "lucide-react";
+import { Check, DoorOpen, UsersRound } from "lucide-react";
 import { CAPACITY, type SeatInfo } from "../lib/room";
 import { Pixel } from "./art";
 import { FullscreenButton } from "./fullscreen";
@@ -22,6 +22,7 @@ export function Digits({ text }: { text: string }) {
 
 export function SeatMap({
   occupied,
+  todayUsers,
   selected,
   now,
   mine,
@@ -32,6 +33,7 @@ export function SeatMap({
   standalone = false,
 }: {
   occupied?: SeatInfo[];
+  todayUsers?: number;
   now: number;
   mine?: number;
   onEditStatus?: () => void;
@@ -53,6 +55,16 @@ export function SeatMap({
             {occupied ? CAPACITY - occupied.length : "–"} / {CAPACITY}석 남음
           </span>
           {!standalone && <FullscreenButton />}
+        </div>
+        <div className="attendance" role="group" aria-label="이용자 현황">
+          <span title="오늘 0시부터 이용한 게스트 수 (한국 시간, 중복 제외)">
+            <UsersRound aria-hidden="true" />
+            오늘 이용자 <strong>{todayUsers?.toLocaleString("ko-KR") ?? "–"}명</strong>
+          </span>
+          <span title="현재 입실 중인 게스트 수">
+            <i aria-hidden="true" />
+            현재 이용자 <strong>{occupied?.length ?? "–"}명</strong>
+          </span>
         </div>
         <div className="legend">
           <span>
@@ -80,7 +92,7 @@ export function SeatMap({
           const label = pad(seat) + "번 좌석";
           const edit = info && seat === mine ? onEditStatus : undefined;
           const action = edit
-            ? "공부 상태 설정"
+            ? "상태메시지 설정"
             : taken && onVisit
               ? "좌석 메뉴 · 응원 메시지 보내기"
               : undefined;

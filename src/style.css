@@ -123,7 +123,12 @@ h1 {
 h1 img {
   width: 45px;
 }
-.brand > span {
+.brand > a {
+  gap: inherit;
+  letter-spacing: inherit;
+  border-radius: 6px;
+}
+.brand > a > span {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -140,7 +145,7 @@ h1 img {
   color: #ede9ff;
 }
 @media (max-width: 780px) {
-  .brand > span {
+  .brand > a > span {
     flex-direction: column;
     align-items: flex-start;
     gap: 3px;
@@ -657,6 +662,9 @@ dialog p {
 }
 dialog .secondary {
   width: 100%;
+}
+.leave-dialog .dialog-actions {
+  margin-top: 24px;
 }
 .ticket-dialog {
   width: min(408px, 94vw);

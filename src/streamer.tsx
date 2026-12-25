@@ -7,6 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import type { SeatSnapshot } from "../lib/room";
 import { SEAT_BOARD } from "../lib/streamer";
 import { RoomLayout, SeatMap } from "./room-layout";
+import { useBroadcastTimer, type BroadcastTimer } from "./use-broadcast-timer";
 import { useRoom } from "./use-room";
 import { BroadcastFrame } from "./fullscreen";
 import { Pixel } from "./art";
@@ -14,13 +15,14 @@ import { Modal } from "./receipts";
 import { Pomodoro } from "./pomodoro";
 import { ChromaPicker, timerSourceUrl, useChromaPreference } from "./timer-source";
 
-function SourceActions({ timer, url }: { timer: boolean; url: string }) {
+function SourceActions({ timer, url, obsUrl }: { timer: boolean; url: string; obsUrl?: string }) {
   const [copied, setCopied] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const name = timer ? "뽀모도로" : "좌석표";
 
   async function copy() {
-    const address = new URL(url, location.origin).href;
+    if (!obsUrl) return;
+    const address = new URL(obsUrl, location.origin).href;
     try {
       await navigator.clipboard.writeText(address);
       setCopied(true);
@@ -42,7 +44,12 @@ function SourceActions({ timer, url }: { timer: boolean; url: string }) {
           <ExternalLink size={16} />
           팝업 열기
         </button>
-        <button className="secondary" aria-label={name + " OBS 주소 복사"} onClick={copy}>
+        <button
+          className="secondary"
+          disabled={!obsUrl}
+          aria-label={name + " OBS 주소 복사"}
+          onClick={copy}
+        >
           {copied ? <Check size={16} /> : <Copy size={16} />}
           {copied ? "복사 완료" : "OBS 주소 복사"}
         </button>
@@ -60,9 +67,11 @@ function SourceActions({ timer, url }: { timer: boolean; url: string }) {
 }
 
 function SourceTools({
+  live,
   boardUrl,
   setHideStatus,
 }: {
+  live: BroadcastTimer;
   boardUrl: string;
   setHideStatus: (hide: boolean) => void;
 }) {
@@ -71,13 +80,25 @@ function SourceTools({
   const title = timer ? "뽀모도로 팝업" : "좌석표 팝업";
   const [color, selectColor] = useChromaPreference();
   const url = timer ? timerSourceUrl(color) : boardUrl;
+  const obsUrl = !timer
+    ? boardUrl
+    : live.snapshot
+      ? timerSourceUrl(color, live.snapshot.source)
+      : undefined;
   return (
     <>
       <button className="nav-item" aria-haspopup="dialog" onClick={() => setOpen("board")}>
         <AppWindow />
         좌석표 팝업
       </button>
-      <button className="nav-item" aria-haspopup="dialog" onClick={() => setOpen("timer")}>
+      <button
+        className="nav-item"
+        aria-haspopup="dialog"
+        onClick={() => {
+          live.activate();
+          setOpen("timer");
+        }}
+      >
         <Timer />
         뽀모도로 팝업
       </button>
@@ -93,7 +114,7 @@ function SourceTools({
                 송출 미리보기 <span>640 × 320</span>
               </div>
               <div className="pom-source source-preview" style={{ backgroundColor: color }}>
-                <Pomodoro view="preview" />
+                <Pomodoro view="preview" live={live} />
               </div>
               <ChromaPicker color={color} select={selectColor} />
               <p>
@@ -121,11 +142,13 @@ function SourceTools({
               </label>
             </>
           )}
-          <SourceActions key={url} timer={timer} url={url} />
+          <SourceActions key={obsUrl} timer={timer} url={url} obsUrl={obsUrl} />
           {timer && (
             <p className="source-hint">
-              팝업은 <b>Space</b>로 시작·일시정지, <b>F</b>로 전체 화면 전환이 가능해요. OBS 브라우저 소스는{" "}
-              <b>상호작용</b>에서 별도로 시작하세요.
+              {live.error ||
+                (obsUrl
+                  ? "복사한 주소를 OBS 브라우저 소스에 넣으세요. QR 코드 아래나 팝업에서 조작하면 OBS에 바로 반영돼요."
+                  : "송출 주소를 준비하고 있어요…")}
             </p>
           )}
         </Modal>
@@ -134,7 +157,7 @@ function SourceTools({
   );
 }
 
-function LivePanel() {
+function LivePanel({ live }: { live: BroadcastTimer }) {
   const [roomUrl, setRoomUrl] = useState<URL>();
   useEffect(() => {
     setRoomUrl(new URL("/", window.location.origin));
@@ -187,14 +210,15 @@ function LivePanel() {
         )}
       </button>
       <div className="live-timer">
-        <Pomodoro view="panel" />
+        <Pomodoro view="panel" live={live} />
       </div>
     </aside>
   );
 }
 
 export default function Streamer({ board, initial }: { board: boolean; initial: SeatSnapshot }) {
-  const { seats: occupants, now, offline, refresh } = useRoom(true, initial);
+  const { seats: occupants, todayUsers, now, offline, refresh } = useRoom(true, initial);
+  const live = useBroadcastTimer(board ? "off" : "panel");
   const params = useSearchParams();
   const [hideStatus, setHideStatus] = useState(params.get("status") === "off");
   const boardUrl = hideStatus ? SEAT_BOARD + "?status=off" : SEAT_BOARD;
@@ -202,7 +226,7 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
   if (board)
     return (
       <BroadcastFrame className="board">
-        <SeatMap occupied={seats} now={now} locked standalone />
+        <SeatMap occupied={seats} todayUsers={todayUsers} now={now} locked standalone />
         {offline && (
           <div role="status" className="toast">
             다시 연결하는 중…
@@ -221,7 +245,7 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
             <LayoutGrid />
             좌석표만 보기
           </a>
-          <SourceTools boardUrl={boardUrl} setHideStatus={setHideStatus} />
+          <SourceTools live={live} boardUrl={boardUrl} setHideStatus={setHideStatus} />
           <a href="/" className="nav-item live-exit" aria-label="방송 모드 종료" title="방송 모드 종료">
             <X />
             <span>방송 모드 종료</span>
@@ -229,8 +253,8 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
         </>
       }
     >
-      <SeatMap occupied={seats} now={now} locked />
-      <LivePanel />
+      <SeatMap occupied={seats} todayUsers={todayUsers} now={now} locked />
+      <LivePanel live={live} />
     </RoomLayout>
   );
 }

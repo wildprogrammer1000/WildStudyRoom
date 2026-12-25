@@ -18,7 +18,6 @@ import {
   advance,
   createTimer,
   DEFAULT_DURATIONS,
-  isTimerState,
   phaseDurationMs,
   remaining,
   updateTimer,
@@ -27,50 +26,14 @@ import {
   type Phase,
   type TimerState,
 } from "../lib/pomodoro";
+import type { BroadcastTimer } from "./use-broadcast-timer";
+import { readSaved, writeSaved, type SavedTimer } from "./timer-storage";
 import { Pixel } from "./art";
 import { Modal } from "./receipts";
 import { pad } from "./time";
 
 const personalPhases: Record<Phase, string> = { focus: "집중", short: "휴식" };
 const livePhases = { ...personalPhases, short: "휴식 시간" };
-type SavedTimer = { session: string; state: TimerState; open: boolean };
-
-function readSaved(key: string, session: string): SavedTimer {
-  const fallback = { session, state: createTimer(), open: false };
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    // Older tabs may have saved a third phase. Keep the user's settings and
-    // completion count, but cap that break at the regular duration.
-    const state = saved?.state;
-    if (state?.durations && "long" in state.durations) {
-      const { focus, short } = state.durations;
-      state.durations = { focus, short };
-      if (state.phase === "long") {
-        state.phase = "short";
-        const budget = Math.min(state.remainingMs, short * 60_000);
-        if (state.deadline !== null) state.deadline -= state.remainingMs - budget;
-        state.remainingMs = budget;
-      }
-    }
-    if (isTimerState(state)) {
-      if (saved.session === session)
-        return { session, state: advance(state, Date.now()), open: saved.open === true };
-      return { ...fallback, state: createTimer(state.durations) };
-    }
-  } catch {
-    /* Storage may be unavailable in a private browser. */
-  }
-  return fallback;
-}
-
-function writeSaved(key: string, value: SavedTimer) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* In-memory controls still work. */
-  }
-}
-
 function TimerSettings({
   personal,
   state,
@@ -211,16 +174,19 @@ function ring(context: AudioContext) {
 
 export function Pomodoro({
   view,
+  live,
   onChromaKey,
 }: {
   view: "personal" | "panel" | "source" | "preview";
+  live?: BroadcastTimer;
   onChromaKey?: () => void;
 }) {
   const personal = view === "personal";
   const panel = view === "panel";
   const preview = view === "preview";
-  const session = personal ? "personal" : "streamer";
-  const key = "wild-studyroom:pomodoro:" + session;
+  const session = "personal";
+  const key = "wild-studyroom:pomodoro:personal";
+  const remote = live?.snapshot;
   const startButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (panel || preview) return;
@@ -247,6 +213,7 @@ export function Pomodoro({
   const [bell, setBell] = useState(false);
   const audio = useRef<AudioContext | null>(null);
   useEffect(() => {
+    if (!personal) return;
     const restore = () => {
       setSaved(readSaved(key, session));
       setNow(Date.now());
@@ -260,16 +227,21 @@ export function Pomodoro({
     return () => {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("pageshow", restore);
-      void audio.current?.close();
-      audio.current = null;
     };
-  }, [key, session]);
+  }, [personal]);
+  useEffect(() => () => { void audio.current?.close(); }, []);
+  useEffect(() => {
+    if (remote) {
+      setSaved({ session: "streamer", state: remote.state, open: false });
+      setNow(Date.now() + remote.offset);
+    }
+  }, [remote]);
 
   const state = saved?.state;
   useEffect(() => {
     if (!state || state.deadline === null) return;
     const tick = () => {
-      const at = Date.now();
+      const at = Date.now() + (remote?.offset ?? 0);
       setNow(at);
       const next = advance(state, at);
       if (next !== state) {
@@ -283,8 +255,15 @@ export function Pomodoro({
       clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [state]);
-  if (!state || !saved) return null;
+  }, [state, remote]);
+  if (!state || !saved) {
+    if (!panel) return live?.error && !preview ? <p role="alert">{live.error}</p> : null;
+    return <>
+      <button className="pom-switch" aria-label="뽀모도로 타이머" aria-expanded={live?.open}
+        onClick={live?.toggle}><Timer size={17} />{live?.open ? "연결 중…" : "뽀모도로"}<ChevronDown size={17} /></button>
+      {live?.error && <p role="alert">{live.error}</p>}
+    </>;
+  }
 
   function change(value: SavedTimer) {
     setSaved(value);
@@ -292,7 +271,8 @@ export function Pomodoro({
     writeSaved(key, value);
   }
   const action = (command: Parameters<typeof updateTimer>[1]) => {
-    change({ ...saved, state: updateTimer(state, command, Date.now()) });
+    if (live) void live.send({ action: command });
+    else change({ ...saved, state: updateTimer(state, command, Date.now()) });
   };
   async function toggleSound() {
     if (bell) {
@@ -329,16 +309,16 @@ export function Pomodoro({
       {panel && (
         <button
           className="pom-switch"
-          aria-expanded={saved.open}
-          aria-label={saved.open ? "뽀모도로 접기" : "뽀모도로 타이머"}
-          onClick={() => change({ ...saved, open: !saved.open })}
+          aria-expanded={live?.open}
+          aria-label={live?.open ? "뽀모도로 접기" : "뽀모도로 타이머"}
+          onClick={live?.toggle}
         >
           <Timer size={17} />
-          {!saved.open && started ? phase + " " + time : "뽀모도로"}
+          {!live?.open && started ? phase + " " + time : "뽀모도로"}
           <ChevronDown size={17} />
         </button>
       )}
-      {(!panel || saved.open) && (
+      {(!panel || live?.open) && (
         <div className={"pomodoro " + state.phase}>
           <div className="pom-face">
             {(personal || panel) && (
@@ -382,19 +362,21 @@ export function Pomodoro({
                 <button
                   ref={startButton}
                   className="pom-start"
+                  disabled={live?.busy}
                   onClick={() => action(running ? "pause" : "start")}
                 >
                   {running ? <Pause /> : <Play />}
                   {running ? "일시정지" : paused ? "이어하기" : "시작"}
                 </button>
                 <button
+                  disabled={live?.busy}
                   aria-label="현재 구간 초기화"
                   title="현재 구간 초기화"
                   onClick={() => action("reset")}
                 >
                   <RotateCcw />
                 </button>
-                <button aria-label="다음 구간" title="다음 구간" onClick={() => action("skip")}>
+                <button disabled={live?.busy} aria-label="다음 구간" title="다음 구간" onClick={() => action("skip")}>
                   <SkipForward />
                 </button>
                 {typeof AudioContext !== "undefined" && (
@@ -412,7 +394,7 @@ export function Pomodoro({
                     <Palette />
                   </button>
                 )}
-                <button aria-label="뽀모도로 설정" title="뽀모도로 설정" onClick={() => setSettings(true)}>
+                <button disabled={live?.busy} aria-label="뽀모도로 설정" title="뽀모도로 설정" onClick={() => setSettings(true)}>
                   <Settings2 />
                 </button>
               </div>
@@ -442,12 +424,16 @@ export function Pomodoro({
           )}
         </div>
       )}
+      {live?.error && !preview && <p className="timer-error" role="alert">{live.error}</p>}
       {settings && (
         <TimerSettings
           personal={personal}
           state={state}
           close={() => setSettings(false)}
-          save={(durations, firstSeconds) => change({ ...saved, state: createTimer(durations, firstSeconds) })}
+          save={(durations, firstSeconds) => {
+            if (live) void live.send({ action: "configure", durations, firstFocusSeconds: firstSeconds });
+            else change({ ...saved, state: createTimer(durations, firstSeconds) });
+          }}
         />
       )}
     </>

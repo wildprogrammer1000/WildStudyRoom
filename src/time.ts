@@ -1,5 +1,7 @@
+import { KST_OFFSET_MS } from "../lib/kst.ts";
+
 export const pad = (n: number) => String(n).padStart(2, "0");
-const kst = (ms: number) => new Date(ms + 9 * 3600000);
+const kst = (ms: number) => new Date(ms + KST_OFFSET_MS);
 export function dateText(ms: number) {
   const date = kst(ms);
   const y = date.getUTCFullYear(),
@@ -13,6 +15,7 @@ export function countdown(ms: number) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(pad).join(":");
 }
+export const elapsedClock = (ms: number) => countdown(Math.floor(ms / 1000) * 1000);
 export function duration(minutes: number) {
   const h = Math.floor(minutes / 60),
     m = minutes % 60;

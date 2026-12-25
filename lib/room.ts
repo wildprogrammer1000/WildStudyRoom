@@ -4,6 +4,8 @@ export const EXTENSION_MINUTES = [30, 60, 120] as const;
 export const MAX_VISIT_MINUTES = 12 * 60;
 export const HISTORY_PAGE_SIZE = 20;
 
+export type StudyMode = "study" | "rest";
+
 export type Receipt = {
   id: string;
   seat: number;
@@ -15,7 +17,21 @@ export type Receipt = {
   endsAt: number;
   /** Null for both active sessions and sessions that ran to their scheduled end. */
   leftAt: number | null;
+  /** Finished breaks. Null means the receipt predates mode tracking. */
+  restMs: number | null;
+  /** If still resting at checkout, the last break runs only up to the actual exit. */
+  restStartedAt: number | null;
+  modeRevision: number;
 };
+
+// A break pauses only the study clock, never the seat reservation.
+export function visitTimes(receipt: Receipt, now: number) {
+  const end = Math.min(now, receipt.leftAt ?? receipt.endsAt);
+  const total = Math.max(0, end - receipt.startedAt);
+  const currentBreak = Math.max(0, end - (receipt.restStartedAt ?? end));
+  const rest = Math.min(total, (receipt.restMs ?? 0) + currentBreak);
+  return { total, study: total - rest, rest };
+}
 
 export type SeatInfo = {
   seat: number;
@@ -26,7 +42,7 @@ export type SeatInfo = {
   status?: string;
 };
 
-export type SeatSnapshot = { now: number; seats?: SeatInfo[] };
+export type SeatSnapshot = { now: number; seats?: SeatInfo[]; todayUsers?: number };
 
 export type Cheer = {
   id: string;
@@ -35,12 +51,14 @@ export type Cheer = {
   fromSeat: number | null;
 };
 
-export type RoomEvent = { type: "room"; now: number; seats: SeatInfo[]; self?: true } | { type: "cheer" };
+export type RoomEvent =
+  { type: "room"; now: number; seats: SeatInfo[]; todayUsers: number; self?: true } | { type: "cheer" };
 
 export type RoomState = {
   now: number;
   /** Four-digit display number only. Not an identifier or session credential. */
   guest: string;
+  todayUsers: number;
   occupied: number[];
   seats: SeatInfo[];
   cheers: Cheer[];
@@ -52,6 +70,7 @@ export type RoomState = {
 export type HistoryPage = {
   items: Receipt[];
   count: number;
+  /** Net study time across all visits, excluding breaks. */
   totalMs: number;
   now: number;
 };

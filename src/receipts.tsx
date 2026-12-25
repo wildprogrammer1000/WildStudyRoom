@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, Copy, Download, ReceiptText, X } from "lucide-react";
-import { HISTORY_PAGE_SIZE, type HistoryPage, type Receipt } from "../lib/room";
+import { StudyChart } from "./study-chart";
+import { visitTimes, HISTORY_PAGE_SIZE, type HistoryPage, type Receipt } from "../lib/room";
 import { QRCodeSVG } from "qrcode.react";
 import { saveReceipt, ticketData, verificationUrl } from "./save-receipt";
 import { Pixel } from "./art";
@@ -57,7 +58,7 @@ export function Ticket({
   back?: () => void;
 }) {
   const [error, setError] = useState("");
-  const { ticket: code, fields } = ticketData(receipt, now);
+  const { ticket: code, fields, summary } = ticketData(receipt, now);
   const url = verificationUrl(receipt.id);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -83,7 +84,8 @@ export function Ticket({
       <div className="paper">
         <Pixel name="cat" />
         <h2>야생</h2>
-        <div className="subtitle">온라인 스터디카페 · 공부 영수증</div>
+        <div className="subtitle">온라인 스터디카페</div>
+        {summary && <StudyChart summary={summary} />}
         <dl>
           {fields.map(([label, value]) => (
             <div key={label}>
@@ -176,7 +178,7 @@ export function History({
     return () => {
       ignore = true;
     };
-  }, [offset, attempt, active?.id, active?.endsAt]);
+  }, [offset, attempt, active?.id, active?.endsAt, active?.modeRevision]);
   if (record)
     return (
       <Ticket
@@ -188,7 +190,10 @@ export function History({
         back={() => setRecord(undefined)}
       />
     );
-  const total = page && page.totalMs + (active ? Math.max(0, Math.min(now, active.endsAt) - page.now) : 0);
+  const total =
+    page &&
+    page.totalMs +
+      (active && active.restStartedAt == null ? Math.max(0, Math.min(now, active.endsAt) - page.now) : 0);
   return (
     <Modal kind="history" label="내 영수증" close={close}>
       <h2>
@@ -204,7 +209,7 @@ export function History({
         <>
           <div className="stats">
             <div>
-              누적 공부 시간<strong>{elapsed(total ?? 0)}</strong>
+              누적 순공시간<strong>{elapsed(total ?? 0)}</strong>
             </div>
             <div>
               모은 영수증<strong>{page.count}장</strong>
@@ -229,7 +234,13 @@ export function History({
                         {timeText(item.startedAt)} – {timeText(end, item.startedAt)}
                       </small>
                     </span>
-                    <strong>{end > now ? "공부 중" : elapsed(end - item.startedAt)}</strong>
+                    <strong>
+                      {end > now
+                        ? item.restStartedAt != null
+                          ? "휴식 중"
+                          : "공부 중"
+                        : elapsed(visitTimes(item, now).study)}
+                    </strong>
                     <ChevronRight size={16} />
                   </button>
                 );
