@@ -101,8 +101,8 @@ function PrivateCode({ kind, back }: { kind: Kind; back: () => void }) {
       </button>
       <h2>{recovery ? "개인 복구 QR" : "다른 기기 연결"}</h2>
       <p className="device-warning">
-        <ShieldAlert size={19} />이 QR과 링크로 내 영수증을 보거나 퇴실할 수 있어요. 방송에 노출하거나
-        공유하지 마세요.
+        <ShieldAlert size={19} />이 QR과 링크로 내 영수증을 보거나 퇴실할 수 있어요. 다른 사람에게 보여
+        주거나 공유하지 마세요.
       </p>
       {!grant ? (
         <>

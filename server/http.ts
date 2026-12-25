@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
+import { previousSource } from "../lib/streamer.ts";
 import { api, identify, json } from "./api.ts";
 import { roomEvents } from "./events.ts";
 import { openStore } from "./store.ts";
@@ -84,7 +85,12 @@ export function createRoomServer(options: { databasePath: string; publicOrigin?:
     try {
       const url = URL.parse(req.url ?? "/", "http://localhost");
       if (!url) return json(res, 400, { error: "잘못된 주소예요." });
-      if (/^\/(?:api\/)?(?:verify|connect)(?:\/|$)/.test(url.pathname)) {
+      const redirect = previousSource(url.pathname);
+      if (redirect && (req.method === "GET" || req.method === "HEAD")) {
+        res.writeHead(308, { Location: redirect + url.search, "X-Robots-Tag": "noindex" }).end();
+        return;
+      }
+      if (/^\/(?:api\/)?(?:verify|connect|streamer)(?:\/|$)/.test(url.pathname)) {
         res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
       }
       if (url.pathname === "/healthz") {

@@ -223,9 +223,24 @@ test("HTTP: verification follows one receipt through checkout, without account o
   assert.deepEqual((await call(null, "GET", null, url)).data.receipt, { ...active, leftAt: exit.now });
 });
 
+test("HTTP: legacy OBS URLs redirect to the unindexed streamer views without dropping query parameters", async () => {
+  for (const [legacy, target] of [["/live", "/streamer"], ["/seats", "/streamer/seats"]]) {
+    for (const suffix of ["", "/"]) {
+      const query = "?source=obs&layout=16%3A9";
+      const result = await fetch(new URL(legacy + suffix + query, origin), { redirect: "manual" });
+      assert.equal(result.status, 308);
+      assert.equal(new URL(result.headers.get("location"), origin).href, origin + target + query);
+    }
+    const page = await fetch(new URL(target, origin), { redirect: "error" });
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("x-robots-tag") ?? "", /noindex/);
+    assert.equal(page.headers.get("set-cookie"), null);
+  }
+});
+
 test("HTTP: health, SPA fallback, MIME and missing asset responses", async () => {
   assert.deepEqual((await call(null, "GET", null, "/healthz")).data, { ok: true });
-  const page = await fetch(new URL("/live", origin));
+  const page = await fetch(new URL("/", origin));
   assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
   assert.match(await page.text(), /야생 스터디룸/);
   const font = await fetch(new URL("/test.woff2", origin));

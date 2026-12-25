@@ -934,8 +934,7 @@ code {
     border: 0;
   }
   .guest > span + span,
-  .guest > .lucide,
-  .broadcast span {
+  .guest > .lucide {
     display: none;
   }
   .nav-item {

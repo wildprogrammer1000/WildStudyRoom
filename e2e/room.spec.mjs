@@ -17,6 +17,37 @@ async function downloadPng(page, name) {
   return readFile(await file.path());
 }
 
+test("streamer controls are separate from desktop and mobile guest navigation", async ({ page, baseURL }) => {
+  for (const size of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "내 영수증" })).toBeEnabled();
+    await expect(page.locator('a[href^="/streamer"],a[href="/live"],a[href="/seats"]')).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /방송 모드|좌석표만 보기/ })).toHaveCount(0);
+    await expect(page.locator("nav")).not.toContainText("방송");
+  }
+
+  // Even a browser with a guest cookie must not request private records in OBS.
+  const requests = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/")) requests.push(pathname);
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/streamer");
+  await expect(page.locator(".guest,.inbox,.controls")).toHaveCount(0);
+  const switchView = page.getByRole("link", { name: "좌석표만 보기" });
+  await expect(switchView).toHaveAttribute("href", "/streamer/seats");
+  expect(decode(await page.locator(".invite > svg").screenshot())).toBe(baseURL + "/");
+  await switchView.click();
+  await expect(page).toHaveURL(baseURL + "/streamer/seats");
+  await expect(page.locator(".desk")).toHaveCount(24);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(baseURL + "/streamer");
+  await expect(switchView).toBeVisible();
+  expect([...new Set(requests)]).toEqual(["/api/seats"]);
+});
+
 test("seat board, personal message, receipt QR and public record follow one visit", async ({
   page,
   browser,
@@ -27,9 +58,9 @@ test("seat board, personal message, receipt QR and public record follow one visi
   const viewer = await browser.newPage({ viewport: { width: 375, height: 810 } });
   const frames = [];
   board.on("websocket", (ws) => ws.on("framereceived", ({ payload }) => frames.push(JSON.parse(payload))));
-  await board.goto("/live");
+  await board.goto("/streamer");
   await board.getByRole("link", { name: "좌석표만 보기" }).click();
-  await expect(board).toHaveURL(baseURL + "/seats");
+  await expect(board).toHaveURL(baseURL + "/streamer/seats");
   await expect(board.locator("header,.banner,.invite,.guest,.controls")).toHaveCount(0);
   await expect(board.locator(".desk")).toHaveCount(24);
   await expect.poll(() => frames.length).toBeGreaterThan(0);

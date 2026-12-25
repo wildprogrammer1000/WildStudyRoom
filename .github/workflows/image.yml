@@ -74,7 +74,8 @@ jobs:
             -o UserKnownHostsFile="$hosts" -o StrictHostKeyChecking=yes \
             ubuntu@study.seungjuh.com "deploy $GITHUB_SHA"
           curl -fsS --max-time 10 --retry 3 https://study.seungjuh.com/healthz
-          curl -fsS --max-time 10 https://study.seungjuh.com/seats > /dev/null
+          curl -fsS --max-time 10 https://study.seungjuh.com/streamer > /dev/null
+          curl -fsS --max-time 10 https://study.seungjuh.com/streamer/seats > /dev/null
           python3 - <<'PY'
           import os, base64, ssl, socket
           host = "study.seungjuh.com"
