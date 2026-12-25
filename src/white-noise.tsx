@@ -4,14 +4,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { AudioLines, Headphones, LoaderCircle, Pause, Play } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Modal } from "./receipts";
+import { prepareLoop, sounds, type Sound } from "./rain-loop";
 
-const sounds = [
-  { id: "yard", name: "빗소리 1" },
-  { id: "awning", name: "빗소리 2" },
-  { id: "forest", name: "빗소리 3" },
-] as const;
-
-type Sound = (typeof sounds)[number];
 const volumeKey = "wild-studyroom:rain-volume";
 const Player = createContext<{ open: () => void; playing?: string } | null>(null);
 
@@ -40,7 +34,9 @@ export function WhiteNoiseProvider({ children }: { children: ReactNode }) {
 }
 
 function RainPlayer({ children }: { children: ReactNode }) {
-  const audio = useRef<HTMLAudioElement>(null);
+  const output = useRef<{ context: AudioContext; level: GainNode } | null>(null);
+  const source = useRef<AudioBufferSourceNode | null>(null);
+  const pending = useRef<AbortController | null>(null);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Sound>();
   const [status, setStatus] = useState<"paused" | "loading" | "playing" | "error">("paused");
@@ -54,11 +50,16 @@ function RainPlayer({ children }: { children: ReactNode }) {
     } catch {
       // Storage is optional.
     }
+    return () => {
+      pending.current?.abort();
+      source.current?.stop();
+      void output.current?.context.close();
+    };
   }, []);
 
   function adjust(value: number) {
     setVolume(value);
-    audio.current!.volume = value / 100;
+    if (output.current) output.current.level.gain.value = value / 100;
     try {
       localStorage.setItem(volumeKey, String(value));
     } catch {
@@ -66,36 +67,62 @@ function RainPlayer({ children }: { children: ReactNode }) {
     }
   }
 
-  function toggle(sound: Sound) {
-    const player = audio.current!;
-    if (selected === sound && !player.paused) {
-      player.pause();
-      setStatus("paused");
-      return;
+  async function toggle(sound: Sound) {
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    try {
+      if (!output.current) {
+        const context = new AudioContext();
+        const gain = context.createGain();
+        gain.gain.value = volume / 100;
+        gain.connect(context.destination);
+        output.current = { context, level: gain };
+      }
+      const { context, level } = output.current;
+      if (selected === sound && status !== "error") {
+        if (status === "playing" || status === "loading") {
+          setStatus("paused");
+          await context.suspend();
+          return;
+        }
+        if (source.current) {
+          await context.resume();
+          if (!request.signal.aborted) setStatus("playing");
+          return;
+        }
+      }
+
+      source.current?.stop();
+      source.current = null;
+      setSelected(sound);
+      setStatus("loading");
+      // Resume in the click handler before awaiting network or decoding work.
+      const [response] = await Promise.all([
+        fetch(`/sounds/rain-${sound.id}.mp3`, { signal: request.signal }),
+        context.resume(),
+      ]);
+      if (!response.ok) throw new Error("Rain unavailable");
+      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      if (request.signal.aborted) return;
+      const node = context.createBufferSource();
+      const { loopStart, loopEnd } = prepareLoop(buffer, sound);
+      node.buffer = buffer;
+      node.loop = true;
+      node.loopStart = loopStart;
+      node.loopEnd = loopEnd;
+      node.connect(level);
+      node.start();
+      source.current = node;
+      setStatus("playing");
+    } catch {
+      if (!request.signal.aborted) setStatus("error");
     }
-    if (selected !== sound || player.error) player.src = `/sounds/rain-${sound.id}.mp3`;
-    setSelected(sound);
-    setStatus("loading");
-    player.volume = volume / 100;
-    void player.play().catch((error) => {
-      // Switching tracks or pausing can interrupt an earlier play request.
-      if (error.name !== "AbortError") setStatus("error");
-    });
   }
 
   return (
     <Player.Provider value={{ open: () => setOpen(true), playing: playingName }}>
       {children}
-      <audio
-        ref={audio}
-        loop
-        preload="none"
-        onPlaying={() => setStatus("playing")}
-        onPause={(event) => {
-          if (event.currentTarget.paused && !event.currentTarget.error) setStatus("paused");
-        }}
-        onError={() => setStatus("error")}
-      />
       {open && (
         <Modal label="백색소음" kind="noise-dialog" close={() => setOpen(false)}>
           <h2>

@@ -8,6 +8,7 @@ import { openCheers, visitFor } from "./cheers.ts";
 import { isValidStatus, normalizeStatus, STATUS_LIMIT } from "../lib/study-status.ts";
 import {
   CAPACITY,
+  VIP_SEATS,
   DURATIONS,
   EXTENSION_MINUTES,
   MAX_VISIT_MINUTES,
@@ -29,7 +30,7 @@ export type Change =
   | { kind: "status"; id: string; message: string };
 
 const receiptFields = `
-  id, seat, minutes, extended_minutes AS extendedMinutes, extension_count AS extensionCount,
+  id, seat, edition, minutes, extended_minutes AS extendedMinutes, extension_count AS extensionCount,
   started_at AS startedAt, ends_at AS endsAt,
   rest_ms AS restMs, rest_started_at AS restStartedAt, mode_revision AS modeRevision,
   NULLIF(closed_at, ends_at) AS leftAt`;
@@ -83,6 +84,14 @@ function ensureReceipts(db: DatabaseSync) {
       // Historical visits have no break data. Only enable tracking for occupied seats.
       db.prepare("UPDATE receipts SET rest_ms = 0 WHERE closed_at IS NULL AND ends_at > ?").run(Date.now());
     }
+    if (!columns.some((column) => column.name === "edition")) {
+      db.exec("ALTER TABLE receipts ADD COLUMN edition TEXT CHECK (edition = 'gold')");
+      // Upgrade current guests, but leave completed receipts as issued.
+      db.prepare(`
+        UPDATE receipts SET edition = 'gold'
+        WHERE closed_at IS NULL AND ends_at > ? AND seat IN (${VIP_SEATS.join(", ")})
+      `).run(Date.now());
+    }
     db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS open_seat ON receipts(seat) WHERE closed_at IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS open_guest ON receipts(guest_key) WHERE closed_at IS NULL;
@@ -135,8 +144,8 @@ export function openStore(path: string) {
     WHERE closed_at IS NULL AND ends_at <= ?
   `);
   const enter = db.prepare(`
-    INSERT INTO receipts(id, guest_key, seat, minutes, started_at, ends_at, rest_ms)
-    VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT DO NOTHING
+    INSERT INTO receipts(id, guest_key, seat, minutes, started_at, ends_at, rest_ms, edition)
+    VALUES (?, ?, ?, ?, ?, ?, 0, ?) ON CONFLICT DO NOTHING
   `);
   // Compare with the time shown at confirmation: repeated or stale requests
   // must not book a second extension, even across linked devices.
@@ -268,6 +277,7 @@ export function openStore(path: string) {
           change.minutes,
           now,
           now + change.minutes * 60_000,
+          VIP_SEATS.includes(change.seat) ? "gold" : null,
         ).changes;
       } else if (change.kind === "extend") {
         changed = extend.run({

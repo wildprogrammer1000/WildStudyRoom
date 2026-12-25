@@ -1,3 +1,5 @@
+import { crown } from "./crown";
+
 const palette: Record<string, string> = {
   x: "#302848",
   v: "#8767f8",
@@ -18,6 +20,7 @@ const palette: Record<string, string> = {
   a: "#9fa0c1",
 };
 const sprites = {
+  crown,
   tomato: [
     "........xx......",
     "....xxx.xGx.....",

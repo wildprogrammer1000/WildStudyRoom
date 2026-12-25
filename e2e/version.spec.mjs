@@ -69,3 +69,45 @@ test("periodic check recovers after failure and Escape dismisses only the update
   await page.clock.fastForward(30 * 60_000);
   await expect(notice).toBeVisible();
 });
+
+test("a repeated version check keeps the countdown and refreshes once at 30 seconds", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-25T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-25T00:01:00Z"));
+  await page.route("**/api/version", (route) => route.fulfill({ json: { version: "next-release" } }));
+  await page.goto("/");
+  const notice = page.getByRole("dialog", { name: "업데이트 안내" });
+  const timer = notice.getByRole("timer");
+  await expect(timer).toHaveText("30초 뒤에 자동으로 업데이트 돼요");
+  await page.clock.fastForward(10_000);
+  await expect(timer).toHaveText("20초 뒤에 자동으로 업데이트 돼요");
+  const checked = page.waitForResponse("**/api/version");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await checked;
+  await page.unroute("**/api/version");
+  await page.clock.fastForward(19_000);
+  await expect(timer).toHaveText("1초 뒤에 자동으로 업데이트 돼요");
+  const loaded = page.waitForEvent("load");
+  await page.clock.fastForward(1_000);
+  await loaded;
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator(".enter")).toBeVisible();
+});
+
+test("later cancels automatic reload and snoozes the same release", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-25T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-25T00:01:00Z"));
+  await page.route("**/api/version", (route) => route.fulfill({ json: { version: "next-release" } }));
+  await page.goto("/");
+  const notice = page.getByRole("dialog", { name: "업데이트 안내" });
+  await notice.getByRole("button", { name: "나중에" }).click();
+  await expect(notice).toHaveCount(0);
+  const navigations = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) navigations.push(request.url());
+  });
+  const checked = page.waitForResponse("**/api/version");
+  await page.clock.fastForward(60_000);
+  await checked;
+  await expect(notice).toHaveCount(0);
+  expect(navigations).toEqual([]);
+});

@@ -379,3 +379,32 @@ test("study and rest clocks sync across tabs, persist and match the final ticket
   await expect(page.locator(".study-modes")).toHaveCount(0);
   await other.close();
 });
+
+test("VIP seats issue a gold receipt with a scannable PNG and matching history", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  const seats = page.locator(".desk.vip");
+  await expect(seats).toHaveText(["01", "02", "03"]);
+  await page.locator(".desk").nth(3).click();
+  await expect(page.locator(".enter")).toHaveText("입실하기");
+  await seats.first().click();
+  await expect(page.locator(".enter")).toHaveText("입실하기");
+  await page.locator(".enter").click();
+  const paper = page.locator(".gold .paper");
+  await expect(paper).toContainText("온라인 스터디카페");
+  await expect(paper).toContainText("VIP석 01번");
+  const url = await paper.locator(".receipt-code").getAttribute("href");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "퇴실하기" }).click();
+  await page.locator("dialog").getByText("퇴실하기").click();
+  await expect(paper).toContainText("오늘의 공부");
+  expect(decode(await downloadPng(page, "이미지 저장"))).toBe(url);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "내 영수증" }).click();
+  await page.locator(".history-list button").filter({ hasText: "VIP석" }).click();
+  await expect(paper.locator(".edition-label")).toHaveText("VIP석");
+  await page.goto(url);
+  await expect(page.locator(".verification.gold dl")).toContainText("VIP석 01번");
+  await page.goto("/live/seats");
+  await expect(page.locator(".desk.vip .crown")).toHaveCount(3);
+});

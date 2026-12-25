@@ -17,6 +17,7 @@ import {
 import { Digits, RoomLayout, SeatMap } from "./room-layout";
 import {
   CAPACITY,
+  VIP_SEATS,
   DURATIONS,
   MAX_VISIT_MINUTES,
   type Receipt,
@@ -61,6 +62,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const currentTarget = target && occupants?.find((info) => info.visit === target.visit);
   const last = useRef<Receipt | null>(null);
   const selected = active?.seat ?? seat;
+  const vipSelected = seat != null && VIP_SEATS.includes(seat);
   const close = () => setPopup(undefined);
 
   useEffect(() => {
@@ -281,7 +283,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
             <dl className="summary">
               <div>
                 <dt>내 좌석</dt>
-                <dd className="accent">{pad(active.seat)}번</dd>
+                <dd className={active.edition === "gold" ? "vip-label" : "accent"}>
+                  {active.edition === "gold" && "VIP석 "}{pad(active.seat)}번
+                </dd>
               </div>
               <div>
                 <dt>입실 시간</dt>
@@ -352,6 +356,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
               <div>
                 <dt>선택 좌석</dt>
                 <dd className={seat ? "accent" : full ? "hint full" : showSeatHint ? "required" : "hint"}>
+                  {vipSelected && <span className="vip-label">VIP석 </span>}
                   {seat ? pad(seat) + "번" : full ? "만석이에요" : "좌석을 선택해 주세요"}
                 </dd>
               </div>

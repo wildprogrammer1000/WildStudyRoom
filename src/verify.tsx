@@ -75,10 +75,10 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
   const active = receipt && receipt.leftAt === null && receipt.endsAt > record.now;
   return (
     <main className="verify-page">
-      <article className="verification">
+      <article className={data?.gold ? "verification gold" : "verification"}>
         <div className="verify-sky">
           <Brand />
-          <p>STUDY RECEIPT</p>
+          <p>{data?.editionLabel ?? "STUDY RECEIPT"}</p>
         </div>
         <div className="verify-content">
           {receipt && data && (

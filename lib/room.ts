@@ -1,4 +1,5 @@
 export const CAPACITY = 24;
+export const VIP_SEATS = [1, 2, 3];
 export const DURATIONS = [30, 60, 90, 120, 180, 240] as const;
 export const EXTENSION_MINUTES = [30, 60, 120] as const;
 export const MAX_VISIT_MINUTES = 12 * 60;
@@ -9,6 +10,8 @@ export type StudyMode = "study" | "rest";
 export type Receipt = {
   id: string;
   seat: number;
+  /** Edition at admission, independent of future changes to the seat map. */
+  edition: "gold" | null;
   /** Total booked time, including extensions. */
   minutes: number;
   extendedMinutes: number;

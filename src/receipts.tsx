@@ -58,7 +58,7 @@ export function Ticket({
   back?: () => void;
 }) {
   const [error, setError] = useState("");
-  const { ticket: code, fields, summary } = ticketData(receipt, now);
+  const { ticket: code, fields, summary, gold, subtitle, editionLabel } = ticketData(receipt, now);
   const url = verificationUrl(receipt.id);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -75,16 +75,17 @@ export function Ticket({
     }
   }
   return (
-    <Modal kind="ticket-dialog" label="공부 영수증" close={close}>
+    <Modal kind={gold ? "ticket-dialog gold" : "ticket-dialog"} label="공부 영수증" close={close}>
       {back && (
         <button className="back" onClick={back} aria-label="목록으로">
           <ArrowLeft size={21} />
         </button>
       )}
       <div className="paper">
-        <Pixel name="cat" />
+        <Pixel name={gold ? "crown" : "cat"} />
         <h2>야생</h2>
-        <div className="subtitle">온라인 스터디카페</div>
+        <div className="subtitle">{subtitle}</div>
+        {editionLabel && <div className="subtitle edition-label">{editionLabel}</div>}
         {summary && <StudyChart summary={summary} />}
         <dl>
           {fields.map(([label, value]) => (
@@ -227,7 +228,10 @@ export function History({
                 const end = item.leftAt ?? item.endsAt;
                 return (
                   <button key={item.id} onClick={() => setRecord(item)}>
-                    <span className="number">{pad(item.seat)}번</span>
+                    <span className={item.edition === "gold" ? "number gold" : "number"}>
+                      {item.edition === "gold" && <small>VIP석</small>}
+                      {pad(item.seat)}번
+                    </span>
                     <span className="record-date">
                       {dateText(item.startedAt)}
                       <small>

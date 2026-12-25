@@ -1,3 +1,4 @@
+import { crown } from "./crown.ts";
 import QRCode from "qrcode";
 import { visitTimes, type Receipt } from "../lib/room.ts";
 import { dateText, timeText, pad, duration, elapsed, elapsedClock } from "./time.ts";
@@ -75,8 +76,8 @@ function drawStudy(ctx: CanvasRenderingContext2D, data: StudySummary, top: numbe
   ctx.restore();
 }
 
-function drawCat(ctx: CanvasRenderingContext2D) {
-  const pixels = [
+function drawEmblem(ctx: CanvasRenderingContext2D, gold: boolean) {
+  const pixels = gold ? crown : [
     ".##........##.",
     ".###......###.",
     ".############.",
@@ -87,11 +88,15 @@ function drawCat(ctx: CanvasRenderingContext2D) {
     ".############.",
     "...########...",
   ];
+  const palette: Record<string, string> = gold
+    ? { x: "#302848", y: "#ffdc73", w: "#fff", o: "#f4ad72", p: "#ffabc7" }
+    : { "#": "#232037", y: "#ffdc65", p: "#ffaca6" };
+  const scale = gold ? 3 : 4;
   pixels.forEach((line, y) =>
     [...line].forEach((pixel, x) => {
       if (pixel === ".") return;
-      ctx.fillStyle = pixel === "y" ? "#ffdc65" : pixel === "p" ? "#ffaca6" : "#232037";
-      ctx.fillRect(192 + x * 4, 52 + y * 4, 4, 4);
+      ctx.fillStyle = palette[pixel];
+      ctx.fillRect(220 + (x - line.length / 2) * scale, 52 + y * scale, scale, scale);
     }),
   );
 }
@@ -122,12 +127,15 @@ function drawQR(ctx: CanvasRenderingContext2D, url: string, top: number) {
 
 export function ticketData(receipt: Receipt, now: number) {
   const { id, seat, minutes, startedAt, endsAt, leftAt } = receipt;
+  const gold = receipt.edition === "gold";
+  const subtitle = "온라인 스터디카페";
+  const editionLabel = gold ? "VIP석" : null;
   const ticket = id.slice(0, 8).toUpperCase();
   const end = leftAt ?? endsAt;
   const done = leftAt != null || now >= end;
   const fields = [
     ["이용 날짜", dateText(startedAt)],
-    ["좌석 번호", pad(seat) + "번"],
+    ["좌석 번호", (gold ? "VIP석 " : "") + pad(seat) + "번"],
     ...(receipt.extensionCount
       ? [
           ["최초 이용권", duration(minutes - receipt.extendedMinutes)],
@@ -141,18 +149,20 @@ export function ticketData(receipt: Receipt, now: number) {
   // Do not invent a study/rest ratio for old, untracked receipts.
   const summary = done && receipt.restMs != null ? studySummary(receipt, now) : null;
   if (done && !summary) fields.push(["공부 시간", elapsed(end - startedAt)]);
-  return { ticket, fields, summary };
+  return { ticket, fields, summary, gold, subtitle, editionLabel };
 }
 
 export async function saveReceipt(receipt: Receipt, now: number): Promise<void> {
-  const { ticket, fields, summary } = ticketData(receipt, now);
+  const { ticket, fields, summary, gold, subtitle, editionLabel } = ticketData(receipt, now);
+  const accent = gold ? "#88500a" : violet;
 
   await Promise.all([
     document.fonts.load('700 28px "Galmuri"', "야생"),
     document.fonts.load('700 18px "Pretendard"', "이용권 01"),
   ]);
   const canvas = document.createElement("canvas");
-  const fieldsTop = summary ? 183 + 160 : 183;
+  const headerBottom = editionLabel ? 207 : 183;
+  const fieldsTop = headerBottom + (summary ? 160 : 0);
   const divider = fieldsTop + 27 + fields.length * 42;
   const height = divider + 203;
   canvas.width = 440 * 3;
@@ -160,7 +170,16 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("영수증 이미지를 만들 수 없어요.");
   ctx.scale(3, 3);
-  ctx.fillStyle = "#efedff";
+  if (gold) {
+    const foil = ctx.createLinearGradient(0, 0, 440, height);
+    foil.addColorStop(0, "#eab345");
+    foil.addColorStop(0.35, "#fff2bc");
+    foil.addColorStop(0.68, "#eebc57");
+    foil.addColorStop(1, "#ffebad");
+    ctx.fillStyle = foil;
+  } else {
+    ctx.fillStyle = "#efedff";
+  }
   ctx.fillRect(0, 0, 440, height);
   ctx.fillStyle = "#fffefa";
   ctx.beginPath();
@@ -175,24 +194,39 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
     ctx.lineTo(x - 12, height - 22);
   }
   ctx.fill();
-  ctx.strokeStyle = "#bcb8cb";
+  if (gold) {
+    const header = ctx.createLinearGradient(0, 32, 0, headerBottom);
+    header.addColorStop(0, "#fff0bc");
+    header.addColorStop(1, "#fffefa");
+    ctx.fillStyle = header;
+    ctx.fillRect(28, 32, 384, headerBottom - 32);
+    ctx.strokeStyle = "#deae50";
+    ctx.strokeRect(36, 35, 368, height - 70);
+    ctx.fillStyle = "#bb8119";
+    for (const x of [155, 285]) {
+      ctx.fillRect(x - 2, 62, 4, 16);
+      ctx.fillRect(x - 7, 68, 14, 4);
+    }
+  }
+  ctx.strokeStyle = gold ? "#dfb75f" : "#bcb8cb";
   ctx.setLineDash([5, 5]);
-  for (const y of [183, ...(summary ? [fieldsTop] : []), divider]) {
+  for (const y of [headerBottom, ...(summary ? [fieldsTop] : []), divider]) {
     ctx.beginPath();
     ctx.moveTo(56, y);
     ctx.lineTo(384, y);
     ctx.stroke();
   }
 
-  drawCat(ctx);
+  drawEmblem(ctx, gold);
   ctx.textAlign = "center";
   ctx.fillStyle = ink;
   ctx.font = '700 28px "Galmuri", monospace';
   ctx.fillText("야생", 220, 130);
-  ctx.fillStyle = violet;
+  ctx.fillStyle = accent;
   ctx.font = '700 15px "Pretendard", sans-serif';
-  ctx.fillText("온라인 스터디카페", 220, 158);
-  if (summary) drawStudy(ctx, summary, 183);
+  ctx.fillText(subtitle, 220, 158);
+  if (editionLabel) ctx.fillText(editionLabel, 220, 182);
+  if (summary) drawStudy(ctx, summary, headerBottom);
   fields.forEach(([label, value], i) => {
     const y = fieldsTop + 41 + i * 42;
     ctx.textAlign = "left";
@@ -200,13 +234,13 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
     ctx.font = '500 17px "Pretendard", sans-serif';
     ctx.fillText(label, 59, y);
     ctx.textAlign = "right";
-    ctx.fillStyle = label === "좌석 번호" || label === "공부 시간" ? violet : ink;
+    ctx.fillStyle = label === "좌석 번호" || label === "공부 시간" ? accent : ink;
     ctx.font = '750 19px "Pretendard", sans-serif';
     ctx.fillText(value, 381, y);
   });
   drawQR(ctx, verificationUrl(receipt.id), divider + 12);
   ctx.textAlign = "center";
-  ctx.fillStyle = violet;
+  ctx.fillStyle = accent;
   ctx.font = '700 18px "Pretendard", sans-serif';
   ctx.fillText("공부 기록 확인", 290, divider + 65);
   ctx.fillStyle = muted;

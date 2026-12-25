@@ -42,6 +42,23 @@ test("seat and guest locks prevent double entry; no other guest's receipt is ret
   assert.deepEqual(room(first, start).active, active);
 });
 
+test("VIP receipts keep their edition through extensions, checkout, expiry and seat reuse", (t) => {
+  const { room, history, verify } = database(t);
+  for (const seat of [1, 2, 3, 4]) {
+    const now = start + seat * 60 * minute;
+    const edition = seat <= 3 ? "gold" : null;
+    const { active } = room(first, now, enter(seat));
+    assert.equal(active.edition, edition);
+    assert.ok(room(second, now, enter(seat)).error);
+    assert.equal(room(first, now, extend(active, 30)).active.edition, edition);
+    assert.equal(room(first, now + minute, leave(active.id)).checkedOut.edition, edition);
+    const next = room(second, now + minute, enter(seat)).active;
+    assert.equal(verify(next.id, next.endsAt).edition, edition);
+    assert.equal(verify(active.id, next.endsAt).edition, edition);
+    assert.equal(history(first, next.endsAt, 0).items[0].edition, edition);
+  }
+});
+
 test("elapsed time stops at early departure; old receipts cannot end new sessions", (t) => {
   const { room, history } = database(t);
   const { active } = room(first, start, enter(24, 240));
@@ -259,6 +276,7 @@ test("legacy receipts migrate with status references, seat locks and history int
   assert.deepEqual(reopened.room(first, start).active, extended);
   assert.equal(reopened.seats(start)[0].status, "열공");
   assert.equal(reopened.verify("archived").leftAt, 900000);
+  assert.equal(reopened.verify("archived").edition, null);
   assert.equal(reopened.history(first, start, 0).totalMs, 900000);
   assert.equal(reopened.db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   assert.deepEqual(reopened.db.prepare("PRAGMA foreign_key_check").all(), []);

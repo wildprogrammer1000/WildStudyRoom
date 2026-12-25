@@ -1,0 +1,115 @@
+.vip-key,
+.vip-label {
+  color: #88500a;
+  font-weight: 750;
+}
+.vip-key .crown {
+  width: 1.23em;
+}
+.desk .crown {
+  position: absolute;
+  width: min(1.15em, 29%);
+  top: 0;
+  left: 0;
+  transform: translate(-10%, -36%);
+}
+:is(.lobby, .live, .board) .desk.vip:not(.chosen, .taken) {
+  --fill: linear-gradient(120deg, #ffe293 12%, #fff2c5 12% 21%, #ffdf81 21% 26%, #ffedac 26% 31%, #ffdb73 31%, #ffc652);
+  --stroke: #c58520;
+  --depth: #efaa33;
+  --chair: #f8bd47;
+  color: #633709;
+}
+.lobby .desk.vip:not(.chosen, .taken):enabled:hover {
+  --stroke: #9d5c04;
+  --fill: #ffebae;
+}
+.desk.vip.taken {
+  --stroke: #d3ab61;
+  --chair: #eac880;
+}
+.desk.vip.chosen,
+.desk.vip.chosen:enabled:hover {
+  --stroke: #cf8919;
+  --depth: #ffdc77;
+  --chair: #ffc551;
+}
+@media (aspect-ratio > 6/5) {
+  .board .legend {
+    gap: 1em;
+    white-space: nowrap;
+  }
+}
+.ticket-dialog.gold {
+  background: linear-gradient(145deg, #eab345, #fff2bc 35%, #eebc57 68%, #ffebad);
+}
+.gold .paper {
+  background: linear-gradient(#fff0bc, #fffefa 135px);
+  outline: 1px solid #deae50;
+  outline-offset: -10px;
+}
+.gold .paper .crown {
+  width: 42px;
+  margin: 6px auto;
+}
+.gold .paper h2::before,
+.gold .paper h2::after {
+  content: "✦";
+  font: 700 0.9rem sans-serif;
+  color: #bb8119;
+  margin-inline: 6px;
+}
+.gold .subtitle,
+.gold .paper .accent,
+.gold .copy-verification,
+.number.gold {
+  color: #88500a;
+}
+.gold .edition-label {
+  margin-top: 5px;
+  letter-spacing: 0.12em;
+}
+.gold .paper dl,
+.gold .paper .study-chart,
+.verification.gold {
+  border-color: #dfb75f;
+}
+.gold .copy-verification,
+.number.gold,
+.gold .verify-time,
+.gold .verify-content .study-chart {
+  background: #fff2cc;
+}
+.gold .copy-verification:hover {
+  background: #ffe39a;
+}
+.number.gold {
+  text-align: center;
+  padding-block: 4px;
+}
+.number.gold small {
+  display: block;
+  font: 800 0.72rem Pretendard, sans-serif;
+}
+.gold .verify-sky p {
+  color: #ffdc73;
+}
+.gold .verify-heading svg,
+.gold .verify-time strong {
+  color: #97600d;
+}
+@media (max-width: 420px) {
+  .lobby .legend {
+    gap: 6px 8px;
+    font-size: 0.75rem;
+  }
+  .lobby .legend span {
+    gap: 3px;
+  }
+  .ticket-dialog.gold .dialog-content {
+    padding-inline: 12px;
+  }
+  .gold .paper:has(.study-chart) {
+    padding-inline: 18px;
+  }
+}

@@ -666,6 +666,15 @@ dialog .secondary {
 .leave-dialog .dialog-actions {
   margin-top: 24px;
 }
+dialog .update-countdown {
+  margin: 18px 0 0;
+  text-align: center;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.update-countdown strong {
+  color: var(--accent);
+}
 .ticket-dialog {
   width: min(408px, 94vw);
   background: #efedff;

@@ -1,7 +1,7 @@
 import { Brand } from "./brand";
 import type { ReactNode } from "react";
 import { Check, DoorOpen, UsersRound } from "lucide-react";
-import { CAPACITY, type SeatInfo } from "../lib/room";
+import { CAPACITY, VIP_SEATS, type SeatInfo } from "../lib/room";
 import { Pixel } from "./art";
 import { FullscreenButton } from "./fullscreen";
 import { pad, timeText } from "./time";
@@ -71,6 +71,10 @@ export function SeatMap({
             <i />
             이용 가능
           </span>
+          <span className="vip-key">
+            <Pixel name="crown" />
+            VIP석
+          </span>
           {onSelect && (
             <span>
               <i className="chosen" />
@@ -89,7 +93,8 @@ export function SeatMap({
           const chosen = seat === selected && (!info || seat === mine);
           const taken = Boolean(info && !chosen);
           const until = info ? timeText(info.endsAt, now) : "";
-          const label = pad(seat) + "번 좌석";
+          const vip = VIP_SEATS.includes(seat);
+          const label = pad(seat) + "번 좌석" + (vip ? ", VIP석 · 골드 영수증" : "");
           const edit = info && seat === mine ? onEditStatus : undefined;
           const action = edit
             ? "상태메시지 설정"
@@ -99,14 +104,14 @@ export function SeatMap({
           return (
             <button
               key={seat}
-              className={`desk ${chosen ? "chosen" : taken ? "taken" : ""}`}
+              className={`desk ${vip ? "vip " : ""}${chosen ? "chosen" : taken ? "taken" : ""}`}
               aria-label={
                 label +
                 (info ? (chosen ? ", 내 좌석" : ", 이용 중") + ", " + until + " 퇴실 예정" : "") +
                 (info?.status ? ", 공부 상태: " + info.status : "")
               }
               aria-haspopup={action ? "dialog" : undefined}
-              title={[info?.status, action].filter(Boolean).join(" · ") || undefined}
+              title={[vip && "VIP석 · 골드 영수증", info?.status, action].filter(Boolean).join(" · ") || undefined}
               aria-pressed={chosen}
               disabled={locked || !occupied || (info ? !action : !!mine)}
               onClick={() => (edit ? edit() : info ? onVisit?.(info) : onSelect?.(seat))}
@@ -117,6 +122,7 @@ export function SeatMap({
                 </small>
               )}
               <span className={info ? "in-use" : ""}>
+                {vip && <Pixel name="crown" />}
                 {pad(seat)}
                 {info && (
                   <time dateTime={new Date(info.endsAt).toISOString()}>

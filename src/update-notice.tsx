@@ -8,6 +8,7 @@ import { request } from "./use-room";
 
 const CHECK_INTERVAL = 60_000;
 const REMIND_AFTER = 30 * 60_000;
+const AUTO_RELOAD_SECONDS = 30;
 
 export function UpdateNotice({ buildId }: { buildId: string }) {
   const pathname = usePathname();
@@ -54,10 +55,31 @@ export function UpdateNotice({ buildId }: { buildId: string }) {
     deferred.current = { version: update, until: Date.now() + REMIND_AFTER };
     setUpdate(undefined);
   };
+  return <UpdateDialog key={update} later={later} />;
+}
+
+function UpdateDialog({ later }: { later: () => void }) {
+  const [seconds, setSeconds] = useState(AUTO_RELOAD_SECONDS);
+
+  useEffect(() => {
+    // Repeated checks for the same build must not restart the countdown.
+    const deadline = Date.now() + AUTO_RELOAD_SECONDS * 1000;
+    const timer = window.setInterval(() => {
+      const left = Math.ceil((deadline - Date.now()) / 1000);
+      if (left <= 0) {
+        window.clearInterval(timer);
+        window.location.reload();
+      } else {
+        setSeconds(left);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   return (
     <Modal label="업데이트 안내" close={later}>
       <h2>새 버전이 나왔어요</h2>
-      <p>새로고침하면 최신 버전으로 바뀌어요. 이용 중인 좌석과 공부 기록은 그대로 유지돼요.</p>
+      <p>잠시 후 자동으로 새로고침돼요. 이용 중인 좌석과 공부 기록은 그대로 유지돼요.</p>
       <div className="dialog-actions">
         <button className="secondary" onClick={later}>나중에</button>
         <button className="primary" onClick={() => window.location.reload()}>
@@ -65,6 +87,9 @@ export function UpdateNotice({ buildId }: { buildId: string }) {
           다시 시작
         </button>
       </div>
+      <p className="update-countdown" role="timer">
+        <strong>{seconds}초</strong> 뒤에 자동으로 업데이트 돼요
+      </p>
     </Modal>
   );
 }
