@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - name: Test and build runtime image
         run: |
-          docker build --label org.opencontainers.image.revision="$GITHUB_SHA" \
+          docker build --platform linux/amd64 --provenance=false --label org.opencontainers.image.revision="$GITHUB_SHA" \
             -t "ghcr.io/wildprogrammer1000/wildwebcam:$GITHUB_SHA" .
           docker compose config --quiet
       - name: Publish immutable revision and latest to GHCR
