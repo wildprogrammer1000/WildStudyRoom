@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, ReceiptText, X } from "lucide-react";
+import { HISTORY_PAGE_SIZE, type HistoryPage, type Receipt } from "../lib/room";
+import { saveReceipt, ticketData, barcode } from "./save-receipt";
+import { Pixel } from "./art";
+import { dateText, elapsed, pad, timeText } from "./time";
+import { request } from "./use-room";
+
+export function Modal({
+  label,
+  close,
+  children,
+  kind = "",
+}: {
+  label: string;
+  close: () => void;
+  children: ReactNode;
+  kind?: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      className={kind}
+      ref={ref}
+      aria-label={label}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="dialog-content">
+        <button className="close" aria-label="닫기" onClick={close}>
+          <X size={21} />
+        </button>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export function Ticket({
+  receipt,
+  now,
+  close,
+  back,
+}: {
+  receipt: Receipt;
+  now: number;
+  close: () => void;
+  back?: () => void;
+}) {
+  const [error, setError] = useState("");
+  const { ticket: code, fields } = ticketData(receipt, now);
+  return (
+    <Modal kind="ticket-dialog" label="공부 영수증" close={close}>
+      {back && (
+        <button className="back" onClick={back} aria-label="목록으로">
+          <ArrowLeft size={21} />
+        </button>
+      )}
+      <div className="paper">
+        <Pixel name="cat" />
+        <h2>WildWebCam</h2>
+        <div className="subtitle">STUDY RECEIPT</div>
+        <dl>
+          {fields.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={label === "좌석 번호" || label === "공부 시간" ? "accent" : ""}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <svg className="barcode" aria-hidden="true" viewBox="0 0 258 44" fill="currentColor">
+          {barcode(code).map((bar) => (
+            <rect key={bar.x} {...bar} height={44} />
+          ))}
+        </svg>
+        <code>NO. {code}</code>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="dialog-actions">
+        <button
+          className="secondary"
+          onClick={() =>
+            saveReceipt(receipt, now).catch(() =>
+              setError("이미지를 저장하지 못했어요. 다시 시도해 주세요."),
+            )
+          }
+        >
+          <Download size={18} />
+          이미지 저장
+        </button>
+        <button className="primary" onClick={close}>
+          확인
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function History({
+  now,
+  close,
+  active,
+}: {
+  now: number;
+  close: () => void;
+  active?: Receipt | null;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [record, setRecord] = useState<Receipt>();
+  const [page, setPage] = useState<HistoryPage>();
+  const [failure, setFailure] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let ignore = false;
+    setPage(undefined);
+    setFailure(false);
+    request<HistoryPage>("/api/history?offset=" + offset)
+      .then((data) => {
+        if (!ignore) setPage(data);
+      })
+      .catch(() => {
+        if (!ignore) setFailure(true);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [offset, attempt, active?.id]);
+  if (record)
+    return (
+      <Ticket
+        receipt={page?.items.find((item) => item.id === record.id) ?? record}
+        now={now}
+        close={close}
+        back={() => setRecord(undefined)}
+      />
+    );
+  const total = page && page.totalMs + (active ? Math.max(0, Math.min(now, active.endsAt) - page.now) : 0);
+  return (
+    <Modal kind="history" label="내 영수증" close={close}>
+      <h2>
+        <ReceiptText />내 영수증
+      </h2>
+      {failure ? (
+        <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>
+          다시 불러오기
+        </button>
+      ) : !page ? (
+        <p>불러오는 중…</p>
+      ) : (
+        <>
+          <div className="stats">
+            <div>
+              누적 공부 시간<strong>{elapsed(total ?? 0)}</strong>
+            </div>
+            <div>
+              모은 영수증<strong>{page.count}장</strong>
+            </div>
+          </div>
+          {!page.count ? (
+            <div className="empty">
+              <img src="/favicon.svg" width="64" alt="" />
+              <h3>첫 영수증을 모아 보세요</h3>
+              <p>좌석을 고르고 입실하면 여기에 기록이 쌓여요.</p>
+            </div>
+          ) : (
+            <div className="history-list">
+              {page.items.map((item) => {
+                const end = item.leftAt ?? item.endsAt;
+                return (
+                  <button key={item.id} onClick={() => setRecord(item)}>
+                    <span className="number">{pad(item.seat)}번</span>
+                    <span className="record-date">
+                      {dateText(item.startedAt)}
+                      <small>
+                        {timeText(item.startedAt)} – {timeText(end, item.startedAt)}
+                      </small>
+                    </span>
+                    <strong>{end > now ? "공부 중" : elapsed(end - item.startedAt)}</strong>
+                    <ChevronRight size={16} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {page.count > HISTORY_PAGE_SIZE && (
+            <div className="pages">
+              <button
+                aria-label="이전 페이지"
+                disabled={!offset}
+                onClick={() => setOffset(offset - HISTORY_PAGE_SIZE)}
+              >
+                <ChevronLeft />
+              </button>
+              {offset / HISTORY_PAGE_SIZE + 1} / {Math.ceil(page.count / HISTORY_PAGE_SIZE)}
+              <button
+                aria-label="다음 페이지"
+                disabled={offset + HISTORY_PAGE_SIZE >= page.count}
+                onClick={() => setOffset(offset + HISTORY_PAGE_SIZE)}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <p className="footnote">
+        게스트 기록은 이 브라우저에서만 볼 수 있어요.
+        <br />
+        쿠키를 지우면 이전 기록에 접근할 수 없어요.
+      </p>
+    </Modal>
+  );
+}

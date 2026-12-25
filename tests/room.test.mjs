@@ -1,0 +1,99 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { openStore } from "../server/store.ts";
+
+const first = { key: "guest-a", number: "1000" };
+// The same cosmetic guest number does not imply access to the same records.
+const second = { key: "guest-b", number: first.number };
+const start = Date.UTC(2026, 11, 25, 14, 48);
+const minute = 60_000;
+const enter = (seat, minutes = 30) => ({ kind: "enter", seat, minutes });
+const leave = (id) => ({ kind: "leave", id });
+
+function database(t) {
+  const store = openStore(":memory:");
+  t.after(store.close);
+  return store;
+}
+
+test("seat and guest locks prevent double entry; no other guest's receipt is returned", (t) => {
+  const { room, history } = database(t);
+  const { active } = room(first, start, enter(7));
+  assert.equal(active.seat, 7);
+  assert.ok(room(second, start, enter(7)).error);
+  assert.ok(room(first, start, enter(8)).error);
+  assert.deepEqual(room(second, start), {
+    guest: second.number,
+    now: start,
+    occupied: [7],
+    active: null,
+  });
+  assert.deepEqual(history(second, start, 0), { now: start, count: 0, totalMs: 0, items: [] });
+  assert.ok(room(second, start, leave(active.id)).error);
+  assert.deepEqual(room(first, start).active, active);
+});
+
+test("elapsed time stops at early departure; old receipts cannot end new sessions", (t) => {
+  const { room, history } = database(t);
+  const { active } = room(first, start, enter(24, 240));
+  const exitAt = start + 5 * minute + 1234;
+  assert.equal(history(first, exitAt, 0).totalMs, exitAt - start);
+  assert.deepEqual(room(first, exitAt, leave(active.id)).occupied, []);
+  const next = room(first, exitAt, enter(24));
+  assert.ok(room(first, exitAt + minute, leave(active.id)).error);
+  const recent = history(first, exitAt + minute, 0);
+  assert.equal(recent.items[0].id, next.active.id);
+  assert.equal(recent.count, 2);
+  assert.equal(recent.totalMs, exitAt - start + minute);
+  const earlier = history(first, exitAt + minute, 1);
+  assert.equal(earlier.items[0].leftAt, exitAt);
+  assert.equal(earlier.items[0].id, active.id);
+});
+
+test("natural expiry frees both locks exactly at deadline without a scheduled job", (t) => {
+  const { room, history, nextExpiry } = database(t);
+  const { active } = room(first, start, enter(1));
+  assert.equal(active.endsAt, start + 30 * minute);
+  assert.equal(nextExpiry(start), active.endsAt);
+  assert.ok(room(second, active.endsAt - 1, enter(1)).error);
+  assert.deepEqual(room(first, active.endsAt).occupied, []);
+  assert.equal(nextExpiry(active.endsAt), null);
+  assert.equal(room(second, active.endsAt, enter(1)).active.seat, 1);
+  assert.equal(room(first, active.endsAt, enter(2)).active.seat, 2);
+  const all = history(first, active.endsAt + 180 * minute, 0);
+  assert.equal(all.totalMs, 60 * minute);
+  assert.deepEqual({ ...all.items[1] }, active);
+});
+
+test("schema rejects invalid seat or duration without persisting a receipt", (t) => {
+  const { room, history } = database(t);
+  for (const invalid of [enter(0), enter(25), enter(1, 5)]) {
+    assert.throws(() => room(first, start, invalid), /CHECK constraint/);
+  }
+  assert.equal(history(first, start, 0).count, 0);
+});
+
+test("history and active seat survive restart, pagination keeps full totals", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "studyroom-db-"));
+  const path = join(directory, "room.sqlite");
+  t.after(() => rmSync(directory, { recursive: true }));
+  const initial = openStore(path);
+  for (let i = 0; i <= 20; ++i) initial.room(first, start + i * 30 * minute, enter(i + 1));
+  initial.close();
+  const restored = openStore(path);
+  t.after(restored.close);
+  const now = start + 601 * minute;
+  assert.equal(restored.room(first, now).active.seat, 21);
+  const page = restored.history(first, now, 0);
+  assert.equal(page.items.length, 20);
+  assert.equal(page.items[0].seat, 21);
+  assert.equal(page.count, 21);
+  assert.equal(page.totalMs, 601 * minute);
+  assert.deepEqual(
+    restored.history(first, now, 20).items.map((row) => row.seat),
+    [1],
+  );
+});

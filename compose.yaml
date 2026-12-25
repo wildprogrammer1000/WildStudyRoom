@@ -1,0 +1,23 @@
+name: wildwebcam
+services:
+  web:
+    image: ghcr.io/wildprogrammer1000/wildwebcam:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://study.seungjuh.com}
+    ports:
+      - "127.0.0.1:13500:3000"
+    volumes:
+      - records:/app/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    logging:
+      options:
+        max-size: "8m"
+        max-file: "3"
+volumes:
+  records:
