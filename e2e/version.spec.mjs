@@ -56,7 +56,7 @@ test("periodic check recovers after failure and Escape dismisses only the update
     offline ? route.fulfill({ status: 503 }) : route.fulfill({ json: { version: "new-build" } }),
   );
   const first = page.waitForResponse("**/api/version");
-  await page.goto("/streamer/seats");
+  await page.goto("/live/seats");
   expect((await first).status()).toBe(503);
   const notice = page.getByRole("dialog", { name: "업데이트 안내" });
   await expect(notice).toHaveCount(0);
@@ -65,7 +65,7 @@ test("periodic check recovers after failure and Escape dismisses only the update
   await expect(notice).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(notice).toHaveCount(0);
-  await expect(page).toHaveURL(/\/streamer\/seats$/);
+  await expect(page).toHaveURL(/\/live\/seats$/);
   await page.clock.fastForward(30 * 60_000);
   await expect(notice).toBeVisible();
 });

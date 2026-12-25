@@ -2,19 +2,19 @@
 
 라이브 방송을 켜고 같은 공간에서 공부하는 **24석 온라인 독서실**입니다. 회원가입이나 카메라·마이크 권한 없이 참여할 수 있습니다.
 
-[시청자 입실](https://study.seungjuh.com/) · [입장 QR 방송 화면](https://study.seungjuh.com/streamer) · [좌석표 전용](https://study.seungjuh.com/streamer/seats)
+[시청자 입실](https://study.seungjuh.com/) · [입장 QR 방송 화면](https://study.seungjuh.com/live) · [좌석표 전용](https://study.seungjuh.com/live/seats)
 
 ![야생 스터디룸 좌석 키오스크](docs/kiosk.png)
 
 ## 방송에서 사용하기
 
-일반 입실 화면에는 방송 메뉴가 없습니다. 방송자는 `/streamer`로 직접 접속하거나 아래 주소를 OBS 브라우저 소스에 넣습니다. 예전 OBS 주소 `/live`와 `/seats`는 각각 새 주소로 이동합니다. 별도 로그인 없이 주소로 접근할 수 있는 읽기 전용 화면입니다. 방송 화면에는 이름, 게스트 번호, 개인 영수증, 응원 메시지가 나오지 않습니다.
+일반 입실 화면에는 방송 메뉴가 없습니다. 방송자는 `/live`로 직접 접속하거나 아래 주소를 OBS 브라우저 소스에 넣습니다. 기존 OBS 주소 `/streamer`는 `/live`로, `/streamer/seats`와 `/seats`는 `/live/seats`로 이동합니다. 별도 로그인 없이 주소로 접근할 수 있는 읽기 전용 화면입니다. 방송 화면에는 이름, 게스트 번호, 개인 영수증, 응원 메시지가 나오지 않습니다.
 
 | 화면 | 주소 | 용도 |
 | --- | --- | --- |
 | 입실 키오스크 | https://study.seungjuh.com/ | 시청자 참여, 응원, 내 기록 |
-| 방송 화면 | https://study.seungjuh.com/streamer | 시계와 QR 코드로 참여 안내 |
-| 좌석표만 | https://study.seungjuh.com/streamer/seats | 1920×1080·1280×720 가로 방송 또는 세로 방송. Esc로 방송 화면 복귀 |
+| 방송 화면 | https://study.seungjuh.com/live | 시계와 QR 코드로 참여 안내 |
+| 좌석표만 | https://study.seungjuh.com/live/seats | 1920×1080·1280×720 가로 방송 또는 세로 방송. Esc로 방송 화면 복귀 |
 
 ![좌석표 전용 화면 예시](docs/seats.png)
 
@@ -39,7 +39,7 @@ npm ci
 npm run dev
 ```
 
-- 개발: [키오스크](http://127.0.0.1:5173/) · [스트리머](http://127.0.0.1:5173/streamer) · [좌석표](http://127.0.0.1:5173/streamer/seats) · [상태 확인](http://127.0.0.1:5173/healthz)
+- 개발: [키오스크](http://127.0.0.1:5173/) · [스트리머](http://127.0.0.1:5173/live) · [좌석표](http://127.0.0.1:5173/live/seats) · [상태 확인](http://127.0.0.1:5173/healthz)
 - 기존 수동 검증용 DB로 이어서 실행하려면 `DATABASE_PATH=./data/manual.sqlite npm run dev`를 사용합니다. DB 기본값은 `./data/room.sqlite`입니다.
 - 프론트 변경은 Fast Refresh로 반영됩니다. Node.js 서버 코드 변경 시 개발 서버를 재시작합니다. `next dev`나 `next start`만 실행하면 기존 API와 실시간 통신을 사용할 수 없습니다.
 - 기본 호스트는 `127.0.0.1`, 포트는 개발 5173, 빌드 실행 시 13500입니다. `HOST`, `PORT`, `DATABASE_PATH`로 조정할 수 있습니다. 운영에서는 `PUBLIC_ORIGIN`을 외부 HTTPS 주소로 지정해 Secure 쿠키와 Origin 검사를 적용합니다.

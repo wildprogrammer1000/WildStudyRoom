@@ -56,8 +56,9 @@ test.describe("server-rendered pages without JavaScript", () => {
     }
 
     for (const [old, current] of [
-      ["/live", "/streamer"],
-      ["/seats", "/streamer/seats"],
+      ["/streamer", "/live"],
+      ["/streamer/seats", "/live/seats"],
+      ["/seats", "/live/seats"],
     ]) {
       const query = "?source=obs&layout=16%3A9";
       const redirect = await request.get(old + query, { maxRedirects: 0 });
@@ -118,7 +119,7 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
     await page.setViewportSize(size);
     await page.goto("/");
     await expect(page.getByRole("button", { name: "내 영수증" })).toBeEnabled();
-    await expect(page.locator('a[href^="/streamer"],a[href="/live"],a[href="/seats"]')).toHaveCount(0);
+    await expect(page.locator('a[href^="/live"],a[href^="/streamer"],a[href="/seats"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: /방송 모드|좌석표만 보기/ })).toHaveCount(0);
     await expect(page.locator("nav")).not.toContainText("방송");
   }
@@ -130,18 +131,18 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
     if (pathname.startsWith("/api/")) requests.push(pathname);
   });
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto("/streamer");
+  await page.goto("/live");
   await expect(page.locator(".guest,.inbox,.controls")).toHaveCount(0);
   const switchView = page.getByRole("link", { name: "좌석표만 보기" });
-  await expect(switchView).toHaveAttribute("href", "/streamer/seats");
+  await expect(switchView).toHaveAttribute("href", "/live/seats");
   expect(decode(await page.locator(".invite > svg").screenshot())).toBe(baseURL + "/");
   await switchView.click();
-  await expect(page).toHaveURL(baseURL + "/streamer/seats");
+  await expect(page).toHaveURL(baseURL + "/live/seats");
   await expect(page.locator(".desk")).toHaveCount(24);
   // The 24 desk elements already exist on the server; wait for the client subscription.
   await expect(page.locator(".count")).toHaveText(/\d+ \/ 24석 남음/);
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(baseURL + "/streamer");
+  await expect(page).toHaveURL(baseURL + "/live");
   await expect(switchView).toBeVisible();
   expect([...new Set(requests)].sort()).toEqual(["/api/seats", "/api/version"]);
   expect(errors).toEqual([]);
@@ -158,9 +159,9 @@ test("seat board, personal message, receipt QR and public record follow one visi
   const errors = watchClient(page, board, visitor, viewer);
   const frames = [];
   board.on("websocket", (ws) => ws.on("framereceived", ({ payload }) => frames.push(JSON.parse(payload))));
-  await board.goto("/streamer");
+  await board.goto("/live");
   await board.getByRole("link", { name: "좌석표만 보기" }).click();
-  await expect(board).toHaveURL(baseURL + "/streamer/seats");
+  await expect(board).toHaveURL(baseURL + "/live/seats");
   await expect(board.locator("header,.banner,.invite,.guest,.controls")).toHaveCount(0);
   await expect(board.locator(".desk")).toHaveCount(24);
   await expect.poll(() => frames.length).toBeGreaterThan(0);

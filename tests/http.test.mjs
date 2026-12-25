@@ -225,8 +225,9 @@ test("HTTP: verification follows one receipt through checkout, without account o
 
 test("HTTP: legacy OBS URLs redirect to the unindexed streamer views without dropping query parameters", async () => {
   for (const [legacy, target] of [
-    ["/live", "/streamer"],
-    ["/seats", "/streamer/seats"],
+    ["/streamer", "/live"],
+    ["/streamer/seats", "/live/seats"],
+    ["/seats", "/live/seats"],
   ]) {
     for (const suffix of ["", "/"]) {
       const query = "?source=obs&layout=16%3A9";

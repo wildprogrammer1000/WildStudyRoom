@@ -55,7 +55,7 @@ export function createRoomServer(options: ServerOptions) {
         res.writeHead(308, { Location: redirect + url.search, "X-Robots-Tag": "noindex" }).end();
         return;
       }
-      if (/^\/(?:api\/)?(?:verify|connect|streamer)(?:\/|$)/.test(url.pathname)) {
+      if (/^\/(?:api\/)?(?:verify|connect|live)(?:\/|$)/.test(url.pathname)) {
         res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
       }
       if (url.pathname === "/healthz") {
