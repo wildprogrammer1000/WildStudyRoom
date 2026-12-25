@@ -6,6 +6,7 @@ import { roomEvents } from "./events.ts";
 import { openStore } from "./store.ts";
 
 type ServerOptions = {
+  buildId?: string;
   databasePath: string;
   publicOrigin?: string;
   dev?: boolean;
@@ -76,6 +77,7 @@ export function createRoomServer(options: ServerOptions) {
       else res.destroy();
     }
   });
+  server.once("listening", () => store.activateBuild(options.buildId ?? "development"));
   server.on("upgrade", (req, socket, head) => {
     socket.on("error", () => socket.destroy());
     try {

@@ -69,7 +69,7 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
   useEffect(() => {
     if (!board) return;
     function exit(e: KeyboardEvent) {
-      if (e.key === "Escape") location.replace(STREAMER);
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) location.replace(STREAMER);
     }
     document.addEventListener("keydown", exit);
     return () => document.removeEventListener("keydown", exit);

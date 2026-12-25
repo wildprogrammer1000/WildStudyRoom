@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { UpdateNotice } from "../src/update-notice";
 import "../src/style.css";
 import "../src/seats.css";
 import "../src/devices.css";
@@ -17,7 +18,10 @@ export const viewport: Viewport = { themeColor: "#f6f5fe" };
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        {children}
+        <UpdateNotice buildId={process.env.ROOM_BUILD_ID!} />
+      </body>
     </html>
   );
 }

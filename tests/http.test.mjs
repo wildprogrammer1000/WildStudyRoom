@@ -5,6 +5,7 @@ import { WebSocket } from "ws";
 import { createRoomServer } from "../server/http.ts";
 
 const server = createRoomServer({
+  buildId: "test-release",
   databasePath: ":memory:",
   frontend: async (req, res) => {
     assert.equal(req.headers["content-security-policy"], res.getHeader("Content-Security-Policy"));
@@ -303,4 +304,12 @@ test("WebSocket: server shutdown also closes upgraded connections", { timeout: 5
   const done = Promise.all([once(socket, "close"), once(app, "close")]);
   app.close();
   assert.equal((await done)[0][0], 1001);
+});
+
+test("HTTP: version is public, uncached and read-only", async () => {
+  const { status, data, headers } = await call(null, "GET", null, "/api/version");
+  assert.equal(status, 200);
+  assert.deepEqual(data, { version: "test-release" });
+  assert.equal(headers.has("set-cookie"), false);
+  assert.equal((await call(null, "POST", { version: "other" }, "/api/version")).status, 405);
 });

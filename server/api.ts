@@ -83,7 +83,8 @@ export async function api(
   const cheers = pathname === "/api/cheers";
   const verification = pathname.startsWith("/api/verify/");
   const room = pathname === "/api/room";
-  if (!room && !devices && !cheers && !verification && !["/api/history", "/api/seats"].includes(pathname)) {
+  const readOnly = ["/api/history", "/api/seats", "/api/version"].includes(pathname);
+  if (!room && !devices && !cheers && !verification && !readOnly) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
   const methods = room ? ["GET", "POST", "DELETE"] : devices || cheers ? ["POST"] : ["GET"];
@@ -91,6 +92,7 @@ export async function api(
     res.setHeader("Allow", methods.join(", "));
     return fail(405, "지원하지 않는 요청 방식이에요.");
   }
+  if (pathname === "/api/version") return json(res, 200, { version: store.currentBuild() });
   if (pathname === "/api/seats") return json(res, 200, roomSnapshot(store));
   if (verification) {
     // A receipt's full random UUID is the read-only share link. Never use the

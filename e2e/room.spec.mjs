@@ -143,7 +143,7 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(baseURL + "/streamer");
   await expect(switchView).toBeVisible();
-  expect([...new Set(requests)]).toEqual(["/api/seats"]);
+  expect([...new Set(requests)].sort()).toEqual(["/api/seats", "/api/version"]);
   expect(errors).toEqual([]);
 });
 

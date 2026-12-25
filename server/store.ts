@@ -27,6 +27,11 @@ export function openStore(path: string) {
     PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = FULL;
+    CREATE TABLE IF NOT EXISTS app_versions (
+      id INTEGER PRIMARY KEY,
+      build_id TEXT NOT NULL CHECK (length(build_id) > 0),
+      activated_at INTEGER NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS receipts (
       id TEXT PRIMARY KEY,
       guest_key TEXT NOT NULL,
@@ -41,6 +46,13 @@ export function openStore(path: string) {
     CREATE INDEX IF NOT EXISTS guest_history ON receipts(guest_key, started_at, id);
   `);
 
+  const latestBuild = "SELECT build_id FROM app_versions ORDER BY id DESC LIMIT 1";
+  const version = db.prepare(latestBuild);
+  // Record transitions, including rollbacks, but not restarts of the same image.
+  const activate = db.prepare(`
+    INSERT INTO app_versions(build_id, activated_at)
+    SELECT ?1, ?2 WHERE ?1 IS NOT (${latestBuild})
+  `);
   const cheers = openCheers(db);
   const verify = db.prepare(`SELECT ${receiptFields} FROM receipts WHERE id = ?`);
   const expire = db.prepare(`
@@ -152,6 +164,8 @@ export function openStore(path: string) {
 
   return {
     db,
+    activateBuild: (buildId: string) => activate.run(buildId, Date.now()),
+    currentBuild: () => version.get()?.build_id as string | undefined,
     cheers,
     verify: (id: string) => verify.get(id) as Receipt | undefined,
     seats: (now: number) => seats(current.all("", now)),

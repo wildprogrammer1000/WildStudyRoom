@@ -129,3 +129,22 @@ test("cheers target the current visit, enforce cooldowns and expire with the rec
   assert.deepEqual(cheers.inbox(b.active.id), []);
   assert.deepEqual(room(second, b.active.endsAt).cheers, []);
 });
+
+test("build history persists, skips restarts and records rollbacks in activation order", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "studyroom-version-"));
+  const path = join(directory, "room.sqlite");
+  t.after(() => rmSync(directory, { recursive: true }));
+  const initial = openStore(path);
+  initial.activateBuild("a");
+  initial.close();
+  const store = openStore(path);
+  t.after(store.close);
+  assert.equal(store.currentBuild(), "a");
+  store.activateBuild("a");
+  store.activateBuild("b");
+  assert.equal(store.currentBuild(), "b");
+  store.activateBuild("a");
+  assert.equal(store.currentBuild(), "a");
+  const rows = store.db.prepare("SELECT build_id FROM app_versions ORDER BY id").all();
+  assert.deepEqual(rows.map((row) => row.build_id), ["a", "b", "a"]);
+});
