@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { openCheers, visitFor } from "./cheers.ts";
+import { isValidStatus, normalizeStatus, STATUS_LIMIT } from "../lib/study-status.ts";
 import {
   CAPACITY,
   DURATIONS,
@@ -14,7 +15,10 @@ import {
 } from "../lib/room.ts";
 
 export type Guest = { key: string; number: string };
-export type Change = { kind: "enter"; seat: number; minutes: number } | { kind: "leave"; id: string };
+export type Change =
+  | { kind: "enter"; seat: number; minutes: number }
+  | { kind: "leave"; id: string }
+  | { kind: "status"; id: string; message: string };
 
 const receiptFields = `
   id, seat, minutes, started_at AS startedAt, ends_at AS endsAt,
@@ -44,6 +48,12 @@ export function openStore(path: string) {
     CREATE UNIQUE INDEX IF NOT EXISTS open_seat ON receipts(seat) WHERE closed_at IS NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS open_guest ON receipts(guest_key) WHERE closed_at IS NULL;
     CREATE INDEX IF NOT EXISTS guest_history ON receipts(guest_key, started_at, id);
+    CREATE TABLE IF NOT EXISTS study_statuses (
+      receipt_id TEXT PRIMARY KEY REFERENCES receipts(id),
+      message TEXT NOT NULL,
+      window_start INTEGER NOT NULL,
+      writes INTEGER NOT NULL
+    ) STRICT;
   `);
 
   const latestBuild = "SELECT build_id FROM app_versions ORDER BY id DESC LIMIT 1";
@@ -66,10 +76,26 @@ export function openStore(path: string) {
   const leave = db.prepare(`
     UPDATE receipts SET closed_at = MAX(started_at, ?)
     WHERE id = ? AND guest_key = ? AND closed_at IS NULL AND ends_at > ?
+    RETURNING ${receiptFields}
+  `);
+  const statusOwner = db.prepare(`
+    SELECT window_start, writes FROM receipts LEFT JOIN study_statuses ON receipt_id = id
+    WHERE id = ? AND guest_key = ? AND closed_at IS NULL AND ends_at > ?
+  `);
+  const writeStatus = db.prepare(`
+    INSERT INTO study_statuses(receipt_id, message, window_start, writes) VALUES (?, ?, ?, ?)
+    ON CONFLICT(receipt_id) DO UPDATE SET
+      message = excluded.message, window_start = excluded.window_start, writes = excluded.writes
+  `);
+  const purgeStatuses = db.prepare(`
+    DELETE FROM study_statuses WHERE receipt_id NOT IN (
+      SELECT id FROM receipts WHERE closed_at IS NULL AND ends_at > ?
+    )
   `);
   const current = db.prepare(`
-    SELECT ${receiptFields}, guest_key = ? AS mine
-    FROM receipts WHERE closed_at IS NULL AND ends_at > ? ORDER BY seat
+    SELECT ${receiptFields}, guest_key = ? AS mine, message AS status
+    FROM receipts LEFT JOIN study_statuses ON receipt_id = id
+    WHERE closed_at IS NULL AND ends_at > ? ORDER BY seat
   `);
   const page = db.prepare(`
     SELECT ${receiptFields} FROM receipts WHERE guest_key = ?
@@ -90,6 +116,7 @@ export function openStore(path: string) {
       seat: Number(row.seat),
       endsAt: Number(row.endsAt),
       visit: visitFor(String(row.id)),
+      ...(row.status ? { status: String(row.status) } : {}),
     }));
   }
 
@@ -103,7 +130,7 @@ export function openStore(path: string) {
       active: null,
       cheers: [],
     };
-    for (const { mine, ...receipt } of rows) {
+    for (const { mine, status, ...receipt } of rows) {
       if (mine) {
         state.active = receipt as Receipt;
         state.cheers = cheers.inbox(state.active.id);
@@ -112,13 +139,26 @@ export function openStore(path: string) {
     return state;
   }
 
-  function room(guest: Guest, now: number, change?: Change): RoomState | { error: string } {
+  function purgeVisitData(now: number) {
+    cheers.purge(now);
+    purgeStatuses.run(now);
+  }
+
+  function room(
+    guest: Guest,
+    now: number,
+    change?: Change,
+  ): RoomState | { error: string; status?: number } {
     if (!change) return readRoom(guest, now);
+    if (change.kind === "status" && !isValidStatus(change.message)) {
+      return { status: 400, error: `공부 상태를 한 줄로 ${STATUS_LIMIT}자 이내로 입력해 주세요.` };
+    }
     // Serialize release + acquisition even across processes. Partial unique
     // indexes guarantee one open receipt per seat and per guest.
     db.exec("BEGIN IMMEDIATE");
     try {
-      let changed: number | bigint;
+      let changed: number | bigint = 0;
+      let checkedOut: Receipt | undefined;
       if (change.kind === "enter") {
         expire.run(now);
         changed = enter.run(
@@ -129,13 +169,34 @@ export function openStore(path: string) {
           now,
           now + change.minutes * 60_000,
         ).changes;
+      } else if (change.kind === "status") {
+        // Match both owner and visit, even when a previous seat has been reused.
+        const owner = statusOwner.get(change.id, guest.key, now);
+        if (!owner) {
+          db.exec("ROLLBACK");
+          return { error: "현재 이용 중인 좌석을 확인해 주세요." };
+        }
+        // Limit rapid public broadcasts, counting clears as well as edits.
+        const sameWindow = owner.window_start !== null && Number(owner.window_start) > now - 10_000;
+        const writes = sameWindow ? Number(owner.writes) + 1 : 1;
+        if (writes > 10) {
+          db.exec("ROLLBACK");
+          return { status: 429, error: "잠시 후 다시 공부 상태를 변경해 주세요." };
+        }
+        changed = writeStatus.run(
+          change.id,
+          normalizeStatus(change.message),
+          sameWindow ? owner.window_start : now,
+          writes,
+        ).changes;
       } else {
         // Never let a stale tab end a different, newer session.
-        changed = leave.run(now, change.id, guest.key, now).changes;
+        checkedOut = leave.get(now, change.id, guest.key, now) as Receipt | undefined;
       }
-      cheers.purge(now);
+      purgeVisitData(now);
       const state = readRoom(guest, now);
       db.exec("COMMIT");
+      if (checkedOut) return { ...state, checkedOut };
       if (changed) return state;
       if (change.kind === "leave") return { error: "이미 종료된 이용 기록이에요." };
       return {
@@ -167,6 +228,7 @@ export function openStore(path: string) {
     activateBuild: (buildId: string) => activate.run(buildId, Date.now()),
     currentBuild: () => version.get()?.build_id as string | undefined,
     cheers,
+    purgeVisitData,
     verify: (id: string) => verify.get(id) as Receipt | undefined,
     seats: (now: number) => seats(current.all("", now)),
     room,

@@ -5,6 +5,8 @@ import { deviceApi, resolveGuest } from "./devices.ts";
 import { roomSnapshot, type RoomEvents } from "./events.ts";
 import type { Change, Guest, Store } from "./store.ts";
 
+const receiptId = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
+
 export function json(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -81,13 +83,14 @@ export async function api(
   const reading = req.method === "GET";
   const devices = pathname.startsWith("/api/devices/");
   const cheers = pathname === "/api/cheers";
+  const status = pathname === "/api/status";
   const verification = pathname.startsWith("/api/verify/");
   const room = pathname === "/api/room";
   const readOnly = ["/api/history", "/api/seats", "/api/version"].includes(pathname);
-  if (!room && !devices && !cheers && !verification && !readOnly) {
+  if (!room && !devices && !cheers && !status && !verification && !readOnly) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
-  const methods = room ? ["GET", "POST", "DELETE"] : devices || cheers ? ["POST"] : ["GET"];
+  const methods = room ? ["GET", "POST", "DELETE"] : devices || cheers || status ? ["POST"] : ["GET"];
   if (!methods.includes(req.method ?? "")) {
     res.setHeader("Allow", methods.join(", "));
     return fail(405, "지원하지 않는 요청 방식이에요.");
@@ -98,9 +101,7 @@ export async function api(
     // A receipt's full random UUID is the read-only share link. Never use the
     // eight-character display number or a public occupancy marker for lookup.
     const id = pathname.slice("/api/verify/".length);
-    const receipt = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(id)
-      ? store.verify(id.toLowerCase())
-      : null;
+    const receipt = receiptId.test(id) ? store.verify(id.toLowerCase()) : null;
     return receipt ? json(res, 200, { now: Date.now(), receipt }) : fail(404, "영수증을 찾을 수 없어요.");
   }
   if (!reading) {
@@ -137,10 +138,19 @@ export async function api(
     events.cheer(result.recipient);
     return json(res, 200, { ok: true });
   }
-  const change = readChange(req.method, body);
-  if (!change) return fail(400, "좌석 번호와 이용 기록을 확인해 주세요.");
+  let change: Change | null;
+  if (status) {
+    const { id, message } = body;
+    if (typeof id !== "string" || !receiptId.test(id) || typeof message !== "string") {
+      return fail(400, "이용 기록과 공부 상태를 확인해 주세요.");
+    }
+    change = { kind: "status", id: id.toLowerCase(), message };
+  } else {
+    change = readChange(req.method, body);
+    if (!change) return fail(400, "좌석 번호와 이용 기록을 확인해 주세요.");
+  }
   const result = store.room(guest, now, change);
-  if ("error" in result) return fail(409, result.error);
+  if ("error" in result) return fail(result.status ?? 409, result.error);
   json(res, 200, result);
   events.notify(now, guest.key);
 }

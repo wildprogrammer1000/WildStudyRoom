@@ -7,6 +7,8 @@ const palette: Record<string, string> = {
   s: "#5a439e",
   y: "#ffdc73",
   r: "#f68891",
+  t: "#ff545f",
+  T: "#d32b48",
   o: "#f4ad72",
   b: "#a06465",
   g: "#68c798",
@@ -16,6 +18,24 @@ const palette: Record<string, string> = {
   a: "#9fa0c1",
 };
 const sprites = {
+  tomato: [
+    "........xx......",
+    "....xxx.xGx.....",
+    "....xhhxggxxxx..",
+    "....xxggggghhx..",
+    "...xrtxgxxgxxx..",
+    "..xrrxGxttxGttx.",
+    ".xrwwtxtrtttttx.",
+    ".xrwtrttttttttx.",
+    ".xrttttttttttTx.",
+    ".xtttttttttttTx.",
+    ".xttttttttttTTx.",
+    "..xttttttttTTx..",
+    "...xTttttTTTx...",
+    "....xxTTTTxx....",
+    "......xxxx......",
+    "................",
+  ],
   cat: [
     "..xx........xx..",
     "..xxx......xxx..",

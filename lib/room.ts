@@ -17,6 +17,8 @@ export type SeatInfo = {
   endsAt: number;
   /** Opaque per-visit marker, not a receipt or authentication token. */
   visit: string;
+  /** Optional public message; never included in the receipt itself. */
+  status?: string;
 };
 
 export type SeatSnapshot = { now: number; seats?: SeatInfo[] };
@@ -38,6 +40,8 @@ export type RoomState = {
   seats: SeatInfo[];
   cheers: Cheer[];
   active: Receipt | null;
+  /** Only returned to the guest who successfully checked out. */
+  checkedOut?: Receipt;
 };
 
 export type HistoryPage = {

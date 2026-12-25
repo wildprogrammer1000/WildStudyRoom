@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, Check, DoorOpen, Maximize, Minimize } from "lucide-react";
+import type { ReactNode } from "react";
+import { CalendarDays, Check, DoorOpen } from "lucide-react";
 import { CAPACITY, type SeatInfo } from "../lib/room";
 import { Pixel } from "./art";
+import { FullscreenButton } from "./fullscreen";
+import { Pomodoro } from "./pomodoro";
 import { clock, dateText, pad, timeText } from "./time";
 
 const seats = Array.from({ length: CAPACITY }, (_, i) => i + 1);
@@ -18,17 +20,9 @@ export function Digits({ text }: { text: string }) {
   );
 }
 
-function Banner({ now, count }: { now: number; count?: number }) {
-  const [full, setFull] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!document.fullscreenEnabled) return;
-    const update = () => setFull(Boolean(document.fullscreenElement));
-    update();
-    document.addEventListener("fullscreenchange", update);
-    return () => document.removeEventListener("fullscreenchange", update);
-  }, []);
-  return (
-    <section className="banner" aria-label="스터디룸 시계">
+function Banner({ now, count, streamer }: { now: number; count?: number; streamer: boolean }) {
+  const clockContent = (
+    <>
       <div className="date">
         <CalendarDays size={17} />
         {dateText(now, true)}
@@ -44,18 +38,12 @@ function Banner({ now, count }: { now: number; count?: number }) {
           </span>
         )}
       </div>
-      {full !== null && (
-        <button
-          className="expand"
-          title={full ? "전체 화면 종료" : "전체 화면"}
-          aria-label={full ? "전체 화면 종료" : "전체 화면"}
-          onClick={() =>
-            void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen())
-          }
-        >
-          {full ? <Minimize /> : <Maximize />}
-        </button>
-      )}
+    </>
+  );
+  return (
+    <section className="banner" aria-label="스터디룸 시계">
+      {streamer ? <Pomodoro view="banner">{clockContent}</Pomodoro> : clockContent}
+      <FullscreenButton />
     </section>
   );
 }
@@ -65,6 +53,7 @@ export function SeatMap({
   selected,
   now,
   mine,
+  onEditStatus,
   onVisit,
   onSelect,
   locked,
@@ -72,6 +61,7 @@ export function SeatMap({
   occupied?: SeatInfo[];
   now: number;
   mine?: number;
+  onEditStatus?: () => void;
   onVisit?: (info: SeatInfo) => void;
   selected?: number;
   onSelect?: (seat: number) => void;
@@ -106,26 +96,39 @@ export function SeatMap({
           </span>
         </div>
       </div>
-      <div className="seats">
+      <div className={occupied?.some((info) => info.status) ? "seats with-status" : "seats"}>
         {seats.map((seat) => {
-          const chosen = seat === selected;
           const info = occupied?.find((item) => item.seat === seat);
+          const chosen = seat === selected && (!info || seat === mine);
           const taken = Boolean(info && !chosen);
           const until = info ? timeText(info.endsAt, now) : "";
           const label = pad(seat) + "번 좌석";
+          const edit = info && seat === mine ? onEditStatus : undefined;
+          const action = edit
+            ? "공부 상태 설정"
+            : taken && onVisit
+              ? "좌석 메뉴 · 응원 메시지 보내기"
+              : undefined;
           return (
             <button
               key={seat}
               className={`desk ${chosen ? "chosen" : taken ? "taken" : ""}`}
               aria-label={
-                label + (info ? (chosen ? ", 내 좌석" : ", 이용 중") + ", " + until + " 퇴실 예정" : "")
+                label +
+                (info ? (chosen ? ", 내 좌석" : ", 이용 중") + ", " + until + " 퇴실 예정" : "") +
+                (info?.status ? ", 공부 상태: " + info.status : "")
               }
-              aria-haspopup={taken && onVisit ? "dialog" : undefined}
-              title={taken && onVisit ? "좌석 메뉴 · 응원 메시지 보내기" : undefined}
+              aria-haspopup={action ? "dialog" : undefined}
+              title={[info?.status, action].filter(Boolean).join(" · ") || undefined}
               aria-pressed={chosen}
-              disabled={locked || !occupied || (info ? !taken : !!mine)}
-              onClick={() => (info ? onVisit?.(info) : onSelect?.(seat))}
+              disabled={locked || !occupied || (info ? !action : !!mine)}
+              onClick={() => (edit ? edit() : info ? onVisit?.(info) : onSelect?.(seat))}
             >
+              {info?.status && (
+                <small className="seat-status">
+                  <bdi>{info.status}</bdi>
+                </small>
+              )}
               <span className={info ? "in-use" : ""}>
                 {pad(seat)}
                 {info && (
@@ -188,7 +191,7 @@ export function RoomLayout({
         </div>
       </header>
       <main className="wrap">
-        <Banner now={now} count={count} />
+        <Banner now={now} count={count} streamer={streamer} />
         {offline && (
           <div className="offline" role="alert">
             서버 연결이 끊겼어요. 좌석 현황을 다시 확인해 주세요.<button onClick={refresh}>새로고침</button>

@@ -1,0 +1,805 @@
+.pom-switch,
+.pom-buttons button {
+  color: white;
+  border: 1px solid #ffffff59;
+  background: #231c50b8;
+  box-shadow: 0 2px 4px #17113724;
+  border-radius: 11px;
+  height: 38px;
+  font-weight: 660;
+  font-size: 0.93rem;
+  backdrop-filter: blur(8px);
+}
+.pom-switch {
+  padding: 0 14px;
+  position: absolute;
+  right: 18px;
+  bottom: 17px;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.pom-switch:has(~ .expand) {
+  right: 65px;
+}
+.pom-switch:hover,
+.pom-buttons button:hover {
+  background: #443b83;
+}
+.pomodoro {
+  --pomo: #ffd9cb;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-shadow: 0 1px 6px #231846b0;
+}
+.pomodoro.short,
+.pomodoro.long {
+  --pomo: #aef8dd;
+}
+.pom-top,
+.pom-phase,
+.pom-rounds,
+.pom-digits,
+.pom-buttons {
+  display: flex;
+  align-items: center;
+}
+.pom-top {
+  gap: 12px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.pom-phase {
+  gap: 8px;
+  color: var(--pomo);
+  font: 700 1.1rem var(--pixel);
+}
+.pom-phase .tomato {
+  width: 26px;
+}
+.pom-rounds {
+  gap: 5px;
+}
+.pom-rounds i {
+  display: block;
+  width: 14px;
+  height: 8px;
+  background: #ffffff38;
+  border: 1px solid #ffffff44;
+  border-radius: 3px;
+}
+.pom-rounds .filled {
+  background: var(--pomo);
+}
+.pom-digits {
+  font: 700 clamp(3rem, 4.7vw, 3.84rem)/1.18 var(--pixel);
+  text-shadow: 0 0.07em #19134188;
+  margin: 5px 0 13px;
+}
+.pom-digits span {
+  width: 0.73em;
+  text-align: center;
+}
+.pom-digits .colon {
+  width: 0.42em;
+  transform: translateY(-0.045em);
+}
+.pom-buttons {
+  gap: 8px;
+}
+.pom-buttons button {
+  width: 38px;
+}
+.pom-buttons svg {
+  width: 17px;
+  height: 17px;
+}
+.pom-buttons .pom-start {
+  background: white;
+  color: #44336f;
+  width: 106px;
+}
+.pom-buttons .pom-start:hover {
+  background: #efeaff;
+}
+.pom-start svg {
+  fill: currentColor;
+}
+.pom-buttons button[aria-pressed="true"] {
+  color: var(--pomo);
+  border-color: var(--pomo);
+}
+.pom-settings {
+  color: #282640;
+  text-shadow: none;
+}
+.pom-settings label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 1rem;
+  font-weight: 630;
+  margin: 12px 0;
+}
+.pom-settings label span {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.pom-settings input {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  text-align: center;
+  padding: 10px;
+  width: 84px;
+  border: 1px solid #cfc8ed;
+  border-radius: 10px;
+  background: #f9f8ff;
+}
+.pom-settings input:focus {
+  outline: 2px solid var(--accent);
+}
+.pom-settings form p {
+  font-size: 0.89rem;
+}
+.pom-settings .pom-default {
+  color: #6243c9;
+  font-size: 0.9rem;
+  font-weight: 620;
+  padding-block: 5px;
+}
+@media (min-width: 1400px) and (min-height: 880px) {
+  .live .pom-digits {
+    font-size: 7.1vh;
+  }
+  .live .pom-top {
+    font-size: 1.8vh;
+  }
+  .live .pom-phase {
+    font-size: 2.1vh;
+  }
+  .live .pom-buttons button {
+    width: 4.6vh;
+    height: 4.6vh;
+  }
+  .live .pom-buttons .pom-start {
+    width: 12vh;
+    font-size: 1.8vh;
+  }
+  .live .pom-buttons svg {
+    width: 2.1vh;
+    height: 2.1vh;
+  }
+}
+@media (max-height: 820px), (max-width: 930px) {
+  .pom-digits {
+    font-size: 3.05rem;
+    margin: 3px 0 8px;
+  }
+  .pom-buttons button {
+    height: 35px;
+    width: 35px;
+  }
+  .pom-buttons .pom-start {
+    width: 100px;
+  }
+}
+@media (max-width: 690px) {
+  .pom-switch:has(~ .expand),
+  .pom-switch {
+    right: 10px;
+    bottom: auto;
+    top: 10px;
+    height: 31px;
+    font-size: 0.8rem;
+    padding: 0 9px;
+    gap: 5px;
+    border-radius: 9px;
+  }
+  .pom-phase .tomato {
+    width: 20px;
+  }
+  .pom-digits {
+    font-size: 2.4rem;
+    margin: 5px 0 7px;
+  }
+  .pom-top {
+    font-size: 0.8rem;
+    gap: 7px;
+  }
+  .pom-phase {
+    font-size: 0.9rem;
+    gap: 5px;
+  }
+  .pom-rounds {
+    gap: 3px;
+  }
+  .pom-rounds i {
+    width: 9px;
+    height: 7px;
+  }
+  .pom-buttons {
+    gap: 6px;
+  }
+  .pom-buttons button {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  .pom-buttons .pom-start {
+    width: 89px;
+    font-size: 0.84rem;
+    gap: 5px;
+  }
+  .pom-buttons svg {
+    width: 15px;
+    height: 15px;
+  }
+  .banner:has(.pom-switch) {
+    background-image:
+      linear-gradient(90deg, #19144bbd, rgba(28, 22, 91, 0.38) 48%, transparent 74%), url("/twilight.webp");
+  }
+}
+@media (max-width: 510px) {
+  .pom-top {
+    flex-wrap: wrap;
+    max-width: calc(100vw - 163px);
+    row-gap: 2px;
+  }
+  .pom-buttons {
+    gap: 5px;
+  }
+  .pom-switch {
+    font-size: 0.78rem;
+  }
+  .banner:has(.pomodoro) {
+    height: 164px;
+  }
+  .pom-digits {
+    font-size: 2.72rem;
+  }
+  .pom-phase {
+    font-size: 0.875rem;
+  }
+}
+@media (max-width: 365px) {
+  .pom-rounds {
+    display: none;
+  }
+  .pom-switch:has(~ .expand),
+  .pom-switch {
+    padding-inline: 6px;
+  }
+  .pom-buttons .pom-start {
+    width: 78px;
+  }
+}
+
+/* Personal timer */
+.pom-link .tomato {
+  width: 23px;
+  height: 23px;
+}
+.pom-face {
+  width: fit-content;
+}
+.pom-page .wrap {
+  max-width: 1060px;
+}
+.pom-page main.wrap {
+  padding-top: clamp(20px, 5vh, 60px);
+}
+.pom-heading,
+.pom-summary,
+.pom-summary > div,
+.pom-tomatoes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pom-heading {
+  margin-bottom: 16px;
+}
+.pom-heading h2 {
+  font-size: clamp(1.15rem, 2.4vw, 1.5rem);
+}
+.pom-heading .pixel {
+  width: 1.45em;
+}
+.pom-heading .expand {
+  position: static;
+  color: #55448c;
+  background: white;
+  border-color: #dcd5f7;
+  width: 40px;
+  height: 40px;
+}
+.pom-heading .expand:hover {
+  background: #efebff;
+}
+.pom-page .pomodoro {
+  background: white;
+  color: #fff;
+  overflow: hidden;
+  border-radius: 24px;
+  box-shadow:
+    0 4px 0 #dfdcf4,
+    0 12px 36px #3b216610;
+}
+.pom-page .pom-face {
+  background:
+    linear-gradient(90deg, #181340dc, #20165292 42%, transparent 72%),
+    url("/twilight.webp") 80% center / cover no-repeat,
+    #332964;
+  width: 100%;
+  color: #fff;
+  min-height: clamp(370px, 54vh, 515px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4% 7%;
+  align-items: flex-start;
+}
+.pom-page .pom-top {
+  gap: 14px;
+}
+.pom-page .pom-phase {
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  gap: 12px;
+}
+.pom-page .pom-phase .tomato {
+  width: 1.45em;
+}
+.pom-length {
+  padding: 5px 11px;
+  background: #19134873;
+  border: 1px solid #ffffff61;
+  border-radius: 10px;
+  font-size: 1rem;
+}
+.pom-page .pom-digits {
+  font-size: clamp(5rem, 10.6vw, 7.9rem);
+  margin: 14px 0 23px;
+}
+.pom-page .pom-digits.wide {
+  font-size: clamp(4rem, 8.7vw, 6.45rem);
+}
+.pom-track {
+  height: 7px;
+  background: #ffffff40;
+  overflow: hidden;
+  border-radius: 20px;
+  box-shadow: 0 2px 4px #16114045;
+}
+.pom-track > div {
+  height: 100%;
+  background: var(--pomo);
+  transform-origin: left;
+}
+.pom-page .pom-track {
+  width: clamp(268px, 35.4vw, 421px);
+}
+.pom-page .pom-buttons {
+  margin-top: 34px;
+  gap: clamp(7px, 1.1vw, 13px);
+}
+.pom-page .pom-buttons button {
+  width: clamp(44px, 5vw, 56px);
+  height: clamp(44px, 5vw, 56px);
+  border-radius: 14px;
+  font-size: 1.1rem;
+}
+.pom-page .pom-buttons svg {
+  width: 21px;
+  height: 21px;
+}
+.pom-page .pom-buttons .pom-start {
+  width: clamp(108px, 13vw, 146px);
+}
+.pom-summary {
+  width: 100%;
+  padding: 26px 5%;
+  text-shadow: none;
+  color: #68617e;
+  font-size: 1.04rem;
+  font-weight: 590;
+}
+.pom-summary > div {
+  gap: 12px;
+}
+.pom-summary b {
+  color: #443574;
+}
+.pom-tomatoes {
+  gap: 4px;
+}
+.pom-tomatoes span:not(.filled) {
+  filter: grayscale(1);
+  opacity: 0.24;
+}
+@media (max-width: 690px) {
+  .pom-page .pomodoro {
+    border-radius: 18px;
+  }
+  .pom-page .pom-face {
+    --scene: max(33.34vw, clamp(142px, 28dvh, 275px));
+    align-items: center;
+    padding: clamp(28px, 5vh, 60px) 0 var(--scene);
+    background:
+      linear-gradient(#2d245f, transparent 46%) bottom / 100% var(--scene) no-repeat,
+      url("/twilight.webp") 93% bottom / auto var(--scene) no-repeat,
+      #2d245f;
+  }
+  .pom-page .pom-digits {
+    font-size: min(22vw, 6rem);
+  }
+  .pom-page .pom-digits.wide {
+    font-size: min(18vw, 5rem);
+  }
+  .pom-page .pom-track {
+    width: min(74vw, 320px);
+  }
+  .pom-page .pom-buttons {
+    margin-top: 26px;
+    gap: 2vw;
+  }
+  .pom-page .pom-buttons button {
+    width: min(11.8vw, 48px);
+    height: min(12vw, 48px);
+    border-radius: 11px;
+  }
+  .pom-page .pom-buttons .pom-start {
+    width: min(29vw, 116px);
+    font-size: 0.94rem;
+    gap: 5px;
+  }
+  .pom-page .pom-buttons svg {
+    width: 18px;
+    height: 18px;
+  }
+  .pom-summary {
+    padding: 19px 7%;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 0.97rem;
+  }
+  .pom-summary > div {
+    width: 100%;
+  }
+  .pom-summary svg:not(.pixel) {
+    display: none;
+  }
+  .pom-tomatoes .tomato {
+    width: 22px;
+  }
+}
+@media (max-width: 455px) {
+  .lobby .nav-item {
+    gap: 3px;
+    font-size: 0.82rem;
+  }
+  .lobby nav {
+    gap: 8px;
+  }
+  .pom-link .tomato {
+    width: 21px;
+    height: 21px;
+  }
+}
+@media (max-width: 383px) {
+  .pom-link span {
+    display: none;
+  }
+  .lobby .pom-link {
+    min-width: 30px;
+  }
+}
+@media (max-width: 355px) {
+  .lobby .top {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 62px;
+  }
+  .lobby nav {
+    gap: 7px;
+    margin-left: auto;
+  }
+  .lobby h1 img {
+    width: 28px;
+  }
+  .lobby .nav-item {
+    font-size: 0.79rem;
+  }
+  .pom-page .pom-buttons .pom-start {
+    font-size: 0.81rem;
+  }
+}
+
+@media (max-width: 690px) and (max-height: 730px) {
+  .pom-page main.wrap {
+    padding-block: 12px;
+  }
+  .pom-page .pom-heading {
+    margin-bottom: 9px;
+  }
+  .pom-page .pom-face {
+    --scene: max(33.34vw, 23dvh);
+    min-height: 0;
+    padding-top: 20px;
+  }
+  .pom-page .pom-digits {
+    margin: 8px 0 14px;
+  }
+  .pom-page .pom-buttons {
+    margin-top: 18px;
+  }
+  .pom-summary {
+    padding-block: 12px;
+    gap: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .pom-page main.wrap {
+    padding-top: 8px;
+  }
+  .pom-page .pom-heading {
+    margin-bottom: 6px;
+  }
+  .pom-page .pom-face {
+    align-items: flex-start;
+    padding: 14px 5%;
+    min-height: 0;
+    background:
+      linear-gradient(90deg, #181340dc, transparent 77%),
+      url("/twilight.webp") 80% 66% / cover;
+  }
+  .pom-page .pom-digits,
+  .pom-page .pom-digits.wide {
+    font-size: 15dvh;
+    margin: 6px 0 12px;
+  }
+  .pom-page .pom-track {
+    width: 50dvh;
+  }
+  .pom-page .pom-buttons {
+    margin-top: 14px;
+    gap: 7px;
+  }
+  .pom-page .pom-buttons button {
+    height: 40px;
+  }
+}
+
+/* Broadcast controls never occupy space in the captured image. */
+.source-tools {
+  width: min(470px, 94vw);
+}
+.source-tools p {
+  font-size: 0.94rem;
+}
+.source-tools p:last-child {
+  margin-bottom: 0;
+}
+.source-tools p a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.source-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  color: #514b6d;
+  font-weight: 630;
+  margin: 21px 0 9px;
+}
+.source-caption span {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.source-preview {
+  aspect-ratio: 2;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.chroma-picker {
+  color: #514b6d;
+  text-shadow: none;
+}
+.chroma-code {
+  width: 96px;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #514b6d;
+  font: 600 0.87rem monospace;
+  text-align: center;
+}
+.chroma-code:focus {
+  outline: 2px solid var(--accent);
+}
+.chroma-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.35fr;
+  gap: 7px;
+}
+.chroma-options button,
+.chroma-options label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  font-size: 0.9rem;
+  font-weight: 620;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+}
+.chroma-options [aria-pressed="true"],
+.chroma-options .custom-selected {
+  background: #f3f0ff;
+  border-color: var(--accent);
+  color: #6243c9;
+}
+.chroma-options label {
+  position: relative;
+}
+.chroma-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.chroma-options label:has(:focus-visible) {
+  outline: 3px solid #997bfd;
+  outline-offset: 4px;
+}
+.chroma-options i {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #28264024;
+}
+.chroma-options button:first-child i {
+  background: repeating-conic-gradient(#c7c4d6 0 25%, white 0 50%) center / 8px 8px;
+}
+.chroma-options label:not(.custom-selected) i {
+  background: conic-gradient(#f86983, #ffce65, #42d9a6, #4b9aff, #ad6bff, #f86983);
+}
+.chroma-dialog {
+  color: #282640;
+}
+.chroma-dialog .dialog-actions {
+  margin-top: 22px;
+}
+@media (max-width: 410px) {
+  .chroma-options {
+    gap: 4px;
+  }
+  .chroma-options button,
+  .chroma-options label {
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+  .chroma-options i {
+    width: 14px;
+    height: 14px;
+  }
+}
+.chroma-picker + p {
+  margin: 12px 0 18px;
+  font-size: 0.88rem;
+}
+.source-tools .source-hint {
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  font-size: 0.86rem;
+}
+.source-tools .dialog-actions button {
+  height: 46px;
+  font:
+    680 0.94rem Pretendard,
+    sans-serif;
+  gap: 6px;
+}
+@media (max-width: 390px) {
+  .source-tools .dialog-actions {
+    gap: 6px;
+  }
+  .source-tools .dialog-actions button {
+    font-size: 0.85rem;
+    gap: 4px;
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 790px) {
+  .live .live-exit span {
+    display: none;
+  }
+  .live .live-exit {
+    min-width: 30px;
+  }
+}
+@media (max-width: 480px) {
+  .live nav {
+    width: 100%;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .live .top .nav-item {
+    font-size: 0.79rem;
+    gap: 3px;
+  }
+}
+@media (max-width: 360px) {
+  .live .board-link svg,
+  .live nav > button > svg {
+    display: none;
+  }
+}
+.broadcast-frame {
+  position: relative;
+  user-select: none;
+}
+.broadcast-frame .desk {
+  pointer-events: none;
+}
+.broadcast-frame:not(.show-tools) {
+  cursor: none;
+}
+.broadcast-frame > .expand {
+  top: 12px;
+  right: 12px;
+  bottom: auto;
+  background-color: #231c50cb;
+}
+.broadcast-frame:not(.show-tools) > .expand:not(:focus-visible),
+.broadcast-frame:not(.show-tools) .pom-buttons:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+body:has(> .pom-source) {
+  background: transparent;
+}
+.broadcast-frame.pom-source {
+  height: 100dvh;
+}
+.pom-source {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: white;
+}
+.pom-source .pom-digits {
+  margin: 0;
+  font-size: min(26cqw, 78cqh);
+  -webkit-text-stroke: 0.055em #201a40;
+  paint-order: stroke fill;
+  text-shadow: none;
+}
+/* Galmuri leaves extra space to the right and below each digit. */
+.pom-source .pom-digits span {
+  position: relative;
+  left: 0.04em;
+  top: 0.043em;
+}
+.pom-source .pom-digits.wide {
+  font-size: min(21.5cqw, 78cqh);
+}
+.pom-source .pom-buttons {
+  position: fixed;
+  bottom: 2dvh;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #19143ae8;
+  border-radius: 13px;
+  padding: 6px;
+  text-shadow: none;
+}

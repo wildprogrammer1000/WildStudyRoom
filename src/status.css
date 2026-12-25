@@ -1,0 +1,252 @@
+.status-edit {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #ddd4ff;
+  border-radius: 12px;
+  background: #f3efff;
+  color: #583ebd;
+  font-size: 0.94rem;
+  font-weight: 660;
+}
+.status-visibility {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #59516e;
+  margin: 0 0 14px;
+  font-weight: 590;
+  font-size: 0.93rem;
+  cursor: pointer;
+}
+.status-visibility input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.status-edit:hover {
+  background: #ece5ff;
+}
+.status-edit bdi {
+  overflow-wrap: anywhere;
+}
+.status-edit > svg {
+  flex-shrink: 0;
+}
+.status-edit svg:last-child {
+  margin-left: auto;
+}
+.status-dialog h2 svg {
+  color: var(--accent);
+}
+.status-dialog p {
+  font-size: 0.95rem;
+}
+.status-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 1px solid #d8d2e8;
+  border-radius: 12px;
+  background: #faf9ff;
+  margin-bottom: 12px;
+}
+.status-field:focus-within {
+  outline: 2px solid var(--accent);
+}
+.status-field input {
+  border: 0;
+  outline: none;
+  background: none;
+  min-width: 0;
+  padding: 14px 0;
+  flex: 1;
+  color: inherit;
+  font: inherit;
+}
+.status-field small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.status-field input[aria-invalid="true"] + small,
+.status-dialog .delete-status {
+  color: #b73c55;
+}
+.status-dialog .dialog-actions {
+  margin-top: 24px;
+}
+.menu-status,
+.seat-status {
+  --paper: #fff;
+  --outline: #efcf87;
+  background: var(--paper);
+  border: 1px solid var(--outline);
+  border-radius: 0.72em;
+  width: fit-content;
+  max-width: 100%;
+  color: #66441b;
+  overflow-wrap: anywhere;
+}
+.menu-status {
+  padding: 8px 13px;
+  font-weight: 630;
+}
+
+/* Reserve room above the desks, never over the numbers or the checkout times. */
+.with-status .desk {
+  container-type: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0;
+}
+.seat-status {
+  position: relative;
+  margin-bottom: 0.62em;
+  padding: 0.23em 0.38em;
+  font:
+    690 clamp(11px, 14cqi, 14px)/1.2 Pretendard,
+    sans-serif;
+  letter-spacing: -0.02em;
+  box-shadow: 0 2px 0 #5534000d;
+  flex: none;
+}
+.seat-status bdi {
+  display: block;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.seat-status::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 0.55em;
+  height: 0.55em;
+  border: solid var(--outline);
+  border-width: 0 1px 1px 0;
+  background: var(--paper);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.chosen .seat-status {
+  --outline: #b9a8ff;
+  color: #5037a3;
+}
+:is(.lobby, .live) .with-status {
+  grid-auto-rows: auto;
+  align-content: space-evenly;
+  row-gap: 13px;
+  padding-block: 16px 12px;
+}
+:is(.lobby, .live) .with-status .desk > span {
+  flex: none;
+  height: 49px;
+}
+@media (max-width: 690px), (max-height: 820px) {
+  :is(.lobby, .live) .with-status .desk > span {
+    height: 43px;
+  }
+  .studying {
+    gap: 13px;
+  }
+  .studying .remaining {
+    padding-top: 0;
+  }
+}
+@media (max-width: 520px) {
+  :is(.lobby, .live) .with-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 0.15fr repeat(2, minmax(0, 1fr));
+  }
+  :is(.lobby, .live) .with-status .desk:nth-child(6n + 4) {
+    grid-column: auto;
+  }
+  :is(.lobby, .live) .with-status .desk:nth-child(4n + 3) {
+    grid-column: 4;
+  }
+}
+
+/* OBS frames must fit all four (or six portrait) rows even when every seat has a message. */
+@media (3/4 < aspect-ratio <= 6/5) {
+  .board .map:has(.with-status) {
+    height: min(94dvh, 105vw);
+  }
+}
+@media (min-width: 931px) {
+  .live:has(.with-status) .top {
+    height: max(54px, 8.5vh);
+  }
+  .live:has(.with-status) main.wrap {
+    padding-block: 2vh;
+  }
+  .live:has(.with-status) .banner {
+    height: max(150px, 21vh);
+  }
+  .live .kiosk:has(.with-status) {
+    height: max(416px, 63vh);
+    min-height: 0;
+    margin-top: 2vh;
+  }
+  .live .map:has(.with-status) {
+    padding-block: 1.7vh;
+  }
+  .live .with-status + .wall {
+    display: none;
+  }
+  .live .with-status {
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    row-gap: 1.3vh;
+    padding-block: 1.25vh 1vh;
+    min-height: 0;
+  }
+}
+.board .with-status {
+  row-gap: calc(1.05 * var(--u));
+  padding-block: calc(1.35 * var(--u));
+  min-height: 0;
+}
+.board .with-status .desk {
+  container-type: size;
+  min-height: 0;
+  height: auto;
+  padding-bottom: calc(1.4 * var(--u));
+}
+@media (min-width: 931px) {
+  .live .with-status .desk {
+    container-type: size;
+    min-height: 0;
+    padding-bottom: max(12px, 1.6vh);
+  }
+}
+@container (height > 0px) {
+  :is(.board, .live) .with-status .desk > span {
+    height: 52%;
+    flex: none;
+    font-size: min(21cqh, 18cqw);
+    gap: 2cqh;
+    padding-block: 0 3cqh;
+  }
+  :is(.board, .live) .with-status .desk time {
+    font-size: min(16cqh, 15cqw);
+  }
+  :is(.board, .live) .with-status .desk .cat {
+    width: min(32cqh, 33cqw);
+    left: 50%;
+    translate: -50%;
+    bottom: -5cqh;
+  }
+  :is(.board, .live) .with-status .seat-status {
+    font-size: min(14cqi, 12.65cqh);
+    padding: 0.14em 0.34em;
+    margin-bottom: 0.55em;
+  }
+  :is(.board, .live) .with-status .seat-status bdi {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    word-break: break-all;
+  }
+}

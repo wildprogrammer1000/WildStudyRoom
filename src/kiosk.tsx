@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, DoorOpen, Heart, ReceiptText } from "lucide-react";
+import { ChevronDown, DoorOpen, Heart, MessageCircle, Pencil, ReceiptText } from "lucide-react";
 import { Digits, RoomLayout, SeatMap } from "./room-layout";
 import { CAPACITY, DURATIONS, type Receipt, type SeatInfo, type SeatSnapshot } from "../lib/room";
 import { Pixel } from "./art";
 import { countdown, duration, pad, timeText } from "./time";
 import { History, Modal, Ticket } from "./receipts";
-import { useRoom } from "./use-room";
+import { request, useRoom } from "./use-room";
 import { GuestProfile } from "./devices";
 import { SeatMenu, Inbox } from "./seat-actions";
+import { StatusEditor } from "./status-editor";
 
-type Popup = "history" | "guest" | "leave" | "inbox" | Receipt;
+type Popup = "history" | "guest" | "leave" | "inbox" | "status" | Receipt;
 export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const { room, seats: occupants, now, offline, busy, refresh, change } = useRoom(false, initial);
   const [target, setTarget] = useState<SeatInfo>();
@@ -22,6 +23,8 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const [message, setMessage] = useState("");
   const [showSeatHint, setShowSeatHint] = useState(false);
   const active = room?.active;
+  const myStatus = active && occupants?.find((info) => info.seat === active.seat)?.status;
+  const currentTarget = target && occupants?.find((info) => info.visit === target.visit);
   const last = useRef<Receipt | null>(null);
   const selected = active?.seat ?? seat;
   const close = () => setPopup(undefined);
@@ -34,6 +37,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
     }
     lastCheer.current = newest;
     const previous = last.current;
+    if (previous && previous.id !== room.active?.id) {
+      setPopup((p) => (p === "status" ? undefined : p));
+    }
     if (previous && !room.active) {
       setTarget(undefined);
       setPopup((p) => (p === "inbox" ? undefined : p));
@@ -41,11 +47,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         setMessage("이용 시간이 끝났어요. 영수증에 공부 시간을 기록했어요.");
         setPopup((p) => (p === "history" ? p : previous));
       } else {
-        setPopup((p) =>
-          p === "leave" || (typeof p === "object" && p.id === previous.id && p.leftAt === null)
-            ? undefined
-            : p,
-        );
+        setPopup((p) => (p === "leave" ? undefined : p));
       }
     }
     last.current = room.active;
@@ -55,6 +57,27 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
       setMessage("선택한 좌석에 다른 분이 입실했어요. 다른 자리를 골라 주세요.");
     }
   }, [room, seat, occupants, busy]);
+
+  // Another device may have checked out while this ticket was open, even
+  // if this tab only reconnects after the scheduled end.
+  const endedId =
+    typeof popup === "object" && popup.leftAt === null && popup.id !== active?.id ? popup.id : null;
+  useEffect(() => {
+    if (!endedId) return;
+    let ignore = false;
+    request<{ receipt: Receipt }>("/api/verify/" + encodeURIComponent(endedId))
+      .then(({ receipt }) => {
+        if (!ignore) setPopup(receipt);
+      })
+      .catch(() => {
+        if (ignore) return;
+        setPopup(undefined);
+        setMessage("퇴실 기록을 불러오지 못했어요. 내 영수증에서 다시 확인해 주세요.");
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [endedId]);
 
   useEffect(() => {
     if (!message) return;
@@ -89,7 +112,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   async function leave(receipt: Receipt) {
     try {
       const state = await change("DELETE", { id: receipt.id });
-      setPopup({ ...receipt, leftAt: state.now });
+      setPopup(state.checkedOut ?? { ...receipt, leftAt: state.now });
     } catch (e) {
       close();
       setMessage(
@@ -107,6 +130,15 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         refresh={refresh}
         navigation={
           <>
+            <a
+              href="/pomodoro"
+              className="nav-item pom-link"
+              aria-label="뽀모도로 타이머"
+              title="뽀모도로 타이머"
+            >
+              <Pixel name="tomato" />
+              <span>뽀모도로</span>
+            </a>
             <button className="nav-item" onClick={() => setPopup("history")} disabled={!room}>
               <ReceiptText />내 영수증
             </button>
@@ -129,6 +161,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
           occupied={occupants}
           now={now}
           mine={active?.seat}
+          onEditStatus={() => setPopup("status")}
           onVisit={setTarget}
           selected={selected}
           onSelect={choose}
@@ -171,6 +204,17 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
                 <dd>{timeText(active.endsAt, active.startedAt)}</dd>
               </div>
             </dl>
+            <button
+              className="status-edit"
+              aria-label="공부 상태 설정"
+              aria-haspopup="dialog"
+              disabled={busy || offline}
+              onClick={() => setPopup("status")}
+            >
+              <MessageCircle size={19} />
+              <bdi>{myStatus || "공부 상태 설정"}</bdi>
+              <Pencil size={15} />
+            </button>
             <div className="dialog-actions">
               <button className="secondary" onClick={() => setPopup(active)}>
                 <ReceiptText size={18} />
@@ -228,9 +272,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
       )}
       {target && !popup && (
         <SeatMenu
-          target={target}
+          target={currentTarget ?? target}
           now={now}
-          valid={!!occupants?.some((s) => s.visit === target.visit && s.seat === target.seat)}
+          valid={!!currentTarget}
           close={() => setTarget(undefined)}
           done={(text) => {
             setTarget(undefined);
@@ -239,6 +283,19 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         />
       )}
       {popup === "inbox" && active && <Inbox cheers={room.cheers} close={close} />}
+      {popup === "status" && active && (
+        <StatusEditor
+          key={active.id}
+          status={myStatus ?? ""}
+          close={close}
+          busy={busy}
+          save={async (message) => {
+            await change("POST", { id: active.id, message }, "/api/status");
+            setPopup((p) => (p === "status" ? undefined : p));
+            setMessage(message ? "좌석에 공부 상태를 표시했어요." : "공부 상태를 삭제했어요.");
+          }}
+        />
+      )}
       {popup === "leave" && active && (
         <Modal label="퇴실 확인" close={close}>
           <h2>{pad(active.seat)}번 좌석에서 퇴실할까요?</h2>

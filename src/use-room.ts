@@ -124,11 +124,15 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
     return () => clearTimeout(timer);
   }, [expires, refresh]);
 
-  async function change(method: "POST" | "DELETE", data: object) {
+  async function change(
+    method: "POST" | "DELETE",
+    data: object,
+    path: "/api/room" | "/api/status" = "/api/room",
+  ) {
     writing.current = true;
     setBusy(true);
     try {
-      const state = await request<RoomState>("/api/room", {
+      const state = await request<RoomState>(path, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),

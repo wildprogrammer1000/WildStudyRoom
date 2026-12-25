@@ -74,11 +74,14 @@ test("HTTP: only one guest wins a seat; checkout, history and retry are private"
   assert.equal(observer.active, null);
   assert.equal((await call(other, "DELETE", { id: active.id })).status, 409);
   assert.equal((await call(other, "GET", null, "/api/history")).data.count, 0);
-  assert.equal((await call(good, "DELETE", { id: active.id })).data.active, null);
+  const exit = (await call(good, "DELETE", { id: active.id })).data;
+  assert.equal(exit.active, null);
+  assert.deepEqual(exit.checkedOut, { ...active, leftAt: exit.now });
   assert.equal((await call(good, "DELETE", { id: active.id })).status, 409);
   const history = (await call(good, "GET", null, "/api/history?offset=0")).data;
   assert.equal(history.count, 1);
   assert.equal(history.items[0].id, active.id);
+  assert.deepEqual(history.items[0], exit.checkedOut);
   assert.equal(history.totalMs, history.items[0].leftAt - active.startedAt);
   assert.equal((await call(other, "POST", body)).status, 200);
 });
@@ -205,6 +208,60 @@ test("HTTP: cheer input is validated and sender cannot target their own seat", a
   assert.equal((await call(sender, "POST", { ...cheer, message: "😊".repeat(60) }, path)).status, 200);
 });
 
+test("HTTP: only the current guest can change a single-line status of up to 12 graphemes", async (t) => {
+  const { cookie } = await login(t);
+  const { cookie: other } = await login(t);
+  const { data } = await call(cookie, "POST", { seat: 5, minutes: 30 });
+  await call(other, "POST", { seat: 6, minutes: 30 });
+  const path = "/api/status";
+  const body = { id: data.active.id, message: "👩‍💻".repeat(12) };
+  assert.equal((await call(null, "POST", body, path)).status, 401);
+  assert.equal((await call(cookie, "POST", body, path, { origin: "https://other.example" })).status, 403);
+  assert.equal((await call(cookie, "GET", null, path)).status, 405);
+  assert.equal((await call(cookie, "POST", { ...body, id: data.seats[0].visit }, path)).status, 400);
+  assert.equal((await call(cookie, "POST", body, path)).status, 200);
+  assert.equal((await call(other, "POST", { ...body, message: "" }, path)).status, 409);
+  for (const message of [null, 5, body.message + "가", "공부\n중", "\u200B", "내용\u202E"]) {
+    assert.equal((await call(cookie, "POST", { ...body, message }, path)).status, 400);
+  }
+  const seats = (await call(other)).data.seats;
+  assert.equal(seats[0].status, body.message);
+  assert.equal("status" in seats[1], false);
+});
+
+test(
+  "WebSocket: a public study status follows one visit and stays out of receipt history",
+  { timeout: 5000 },
+  async (t) => {
+    const { cookie } = await login(t);
+    const entry = { seat: 10, minutes: 30 };
+    const { data: room } = await call(cookie, "POST", entry);
+    const { id } = room.active;
+    const feed = listen(t, null, "/api/ws?public=1");
+    assert.deepEqual((await feed()).seats, room.seats);
+    const update = (message) => call(cookie, "POST", { id, message }, "/api/status");
+    for (const message of ["  영어 공부  ", "잠시 휴식", "", "집중 중", "   ", "다시 집중"]) {
+      const { status, data } = await update(message);
+      assert.equal(status, 200);
+      const seats = message.trim() ? [{ ...room.seats[0], status: message.trim() }] : room.seats;
+      assert.deepEqual(data, { ...room, now: data.now, seats });
+      assert.deepEqual(await feed(), { type: "room", now: data.now, seats });
+      assert.deepEqual((await call(null, "GET", null, "/api/seats")).data.seats, seats);
+    }
+    assert.deepEqual((await call(null, "GET", null, "/api/verify/" + id)).data.receipt, room.active);
+    const { data: exit } = await call(cookie, "DELETE", { id });
+    assert.deepEqual((await feed()).seats, []);
+    const history = (await call(cookie, "GET", null, "/api/history")).data;
+    assert.deepEqual(history.items, [{ ...room.active, leftAt: exit.now }]);
+    const next = (await call(cookie, "POST", entry)).data.seats[0];
+    assert.notEqual(next.visit, room.seats[0].visit);
+    assert.equal("status" in next, false);
+    assert.deepEqual((await feed()).seats, [next]);
+    assert.equal((await update("이전 탭")).status, 409);
+    assert.deepEqual((await call(cookie)).data.seats, [next]);
+  },
+);
+
 test("HTTP: verification follows one receipt through checkout, without account or message data", async (t) => {
   const { cookie } = await login(t);
   const { data } = await call(cookie, "POST", { seat: 12, minutes: 90 });
@@ -285,11 +342,15 @@ test("WebSocket: expiry broadcasts without a subsequent HTTP request", { timeout
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
   const { data } = await call(cookie, "POST", { seat: 8, minutes: 30 });
   assert.equal((await feed()).seats[0].seat, 8);
+  const update = { id: data.active.id, message: "복습 중" };
+  assert.equal((await call(cookie, "POST", update, "/api/status")).status, 200);
+  assert.equal((await feed()).seats[0].status, update.message);
   t.mock.timers.tick(30 * 60 * 1000);
   const empty = await feed();
   assert.deepEqual(empty.seats, []);
   assert.equal(empty.now, data.active.endsAt);
   assert.equal((await call(cookie)).data.active, null);
+  assert.equal((await call(cookie, "POST", update, "/api/status")).status, 409);
   // Return to a consistent wall clock for cleanup and following tests.
   t.mock.timers.reset();
   await call(cookie, "DELETE", { id: data.active.id });

@@ -37,8 +37,7 @@ export function roomEvents(store: Store) {
     }
   }, 25_000).unref();
 
-  // Also schedule expiry with zero listeners so private messages do not
-  // survive a session simply because the last open browser was closed.
+  // Also purge cheers and study statuses when no browser is connected.
   function scheduleExpiry(now: number) {
     clearTimeout(expiry);
     const next = store.nextExpiry(now);
@@ -46,7 +45,7 @@ export function roomEvents(store: Store) {
       expiry = setTimeout(
         () => {
           const current = Date.now();
-          store.cheers.purge(current);
+          store.purgeVisitData(current);
           notify(current);
         },
         Math.max(1, next - Date.now()),
@@ -54,7 +53,7 @@ export function roomEvents(store: Store) {
     }
   }
   const start = Date.now();
-  store.cheers.purge(start);
+  store.purgeVisitData(start);
   scheduleExpiry(start);
 
   function notify(now: number, actor?: string) {

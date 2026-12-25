@@ -1,12 +1,138 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, LayoutGrid, UsersRound, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { AppWindow, Check, Copy, ExternalLink, LayoutGrid, Timer, UsersRound, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import type { SeatSnapshot } from "../lib/room";
-import { STREAMER, SEAT_BOARD } from "../lib/streamer";
+import { SEAT_BOARD } from "../lib/streamer";
 import { RoomLayout, SeatMap } from "./room-layout";
 import { useRoom } from "./use-room";
+import { BroadcastFrame } from "./fullscreen";
+import { Pixel } from "./art";
+import { Modal } from "./receipts";
+import { Pomodoro } from "./pomodoro";
+import { ChromaPicker, timerSourceUrl, useChromaPreference } from "./timer-source";
+
+function SourceActions({ timer, url }: { timer: boolean; url: string }) {
+  const [copied, setCopied] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const name = timer ? "뽀모도로" : "좌석표";
+
+  async function copy() {
+    const address = new URL(url, location.origin).href;
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+    } catch {
+      window.prompt("OBS 브라우저 소스 주소", address);
+    }
+  }
+  function launch() {
+    const popup = timer
+      ? window.open(url, "study-tomato", "popup,width=640,height=320")
+      : window.open(url, "study-seat", "popup,width=960,height=540");
+    setBlocked(!popup);
+    popup?.focus();
+  }
+  return (
+    <>
+      <div className="dialog-actions">
+        <button className="primary" aria-label={name + " 팝업 열기"} onClick={launch}>
+          <ExternalLink size={16} />
+          팝업 열기
+        </button>
+        <button className="secondary" aria-label={name + " OBS 주소 복사"} onClick={copy}>
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+          {copied ? "복사 완료" : "OBS 주소 복사"}
+        </button>
+      </div>
+      {blocked && (
+        <p role="alert">
+          팝업이 차단됐어요.{" "}
+          <a href={url} target="_blank" rel="noopener">
+            새 탭에서 열기
+          </a>
+        </p>
+      )}
+    </>
+  );
+}
+
+function SourceTools({
+  boardUrl,
+  setHideStatus,
+}: {
+  boardUrl: string;
+  setHideStatus: (hide: boolean) => void;
+}) {
+  const [open, setOpen] = useState<"board" | "timer" | null>(null);
+  const timer = open === "timer";
+  const title = timer ? "뽀모도로 팝업" : "좌석표 팝업";
+  const [color, selectColor] = useChromaPreference();
+  const url = timer ? timerSourceUrl(color) : boardUrl;
+  return (
+    <>
+      <button className="nav-item" aria-haspopup="dialog" onClick={() => setOpen("board")}>
+        <AppWindow />
+        좌석표 팝업
+      </button>
+      <button className="nav-item" aria-haspopup="dialog" onClick={() => setOpen("timer")}>
+        <Timer />
+        뽀모도로 팝업
+      </button>
+      {open && (
+        <Modal label={title} kind="source-tools" close={() => setOpen(null)}>
+          <h2>
+            {timer ? <Timer /> : <Pixel name="seat" />}
+            {title}
+          </h2>
+          {timer ? (
+            <>
+              <div className="source-caption">
+                송출 미리보기 <span>640 × 320</span>
+              </div>
+              <div className="pom-source source-preview" style={{ backgroundColor: color }}>
+                <Pomodoro view="preview" />
+              </div>
+              <ChromaPicker color={color} select={selectColor} />
+              <p>
+                {color
+                  ? "OBS에서 크로마 키 필터의 키 색상을 위 색상과 맞춰 주세요."
+                  : "OBS 브라우저 소스에서는 필터 없이도 배경이 투명해요."}
+              </p>
+            </>
+          ) : (
+            <>
+              <p>팝업에서 더블클릭하거나 F 키를 누르면 주소창 없이 전체 화면으로 볼 수 있어요.</p>
+              <label className="status-visibility">
+                <input
+                  type="checkbox"
+                  checked={boardUrl === SEAT_BOARD}
+                  onChange={(event) => {
+                    setHideStatus(!event.target.checked);
+                    const path = new URL(location.href);
+                    if (event.target.checked) path.searchParams.delete("status");
+                    else path.searchParams.set("status", "off");
+                    window.history.replaceState(null, "", path);
+                  }}
+                />
+                방송 화면과 새 좌석표에 공부 상태 표시
+              </label>
+            </>
+          )}
+          <SourceActions key={url} timer={timer} url={url} />
+          {timer && (
+            <p className="source-hint">
+              팝업은 <b>Space</b>로 시작·일시정지, <b>F</b>로 전체 화면 전환이 가능해요. OBS 브라우저 소스는{" "}
+              <b>상호작용</b>에서 별도로 시작하세요.
+            </p>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
 
 function LivePanel() {
   const [roomUrl, setRoomUrl] = useState<URL>();
@@ -66,24 +192,20 @@ function LivePanel() {
 
 export default function Streamer({ board, initial }: { board: boolean; initial: SeatSnapshot }) {
   const { seats: occupants, now, offline, refresh } = useRoom(true, initial);
-  useEffect(() => {
-    if (!board) return;
-    function exit(e: KeyboardEvent) {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) location.replace(STREAMER);
-    }
-    document.addEventListener("keydown", exit);
-    return () => document.removeEventListener("keydown", exit);
-  }, [board]);
+  const params = useSearchParams();
+  const [hideStatus, setHideStatus] = useState(params.get("status") === "off");
+  const boardUrl = hideStatus ? SEAT_BOARD + "?status=off" : SEAT_BOARD;
+  const seats = hideStatus ? occupants?.map(({ status, ...seat }) => seat) : occupants;
   if (board)
     return (
-      <main className="board">
-        <SeatMap occupied={occupants} now={now} locked />
+      <BroadcastFrame className="board">
+        <SeatMap occupied={seats} now={now} locked />
         {offline && (
           <div role="status" className="toast">
             다시 연결하는 중…
           </div>
         )}
-      </main>
+      </BroadcastFrame>
     );
   return (
     <RoomLayout
@@ -94,18 +216,19 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
       refresh={refresh}
       navigation={
         <>
-          <a className="nav-item board-link" href={SEAT_BOARD} title="좌석표만 보기 · Esc로 돌아오기">
+          <a className="nav-item board-link" href={boardUrl} title="좌석표만 보기 · Esc로 돌아오기">
             <LayoutGrid />
             좌석표만 보기
           </a>
-          <a href="/" className="nav-item">
+          <SourceTools boardUrl={boardUrl} setHideStatus={setHideStatus} />
+          <a href="/" className="nav-item live-exit" aria-label="방송 모드 종료" title="방송 모드 종료">
             <X />
-            방송 모드 종료
+            <span>방송 모드 종료</span>
           </a>
         </>
       }
     >
-      <SeatMap occupied={occupants} now={now} locked />
+      <SeatMap occupied={seats} now={now} locked />
       <LivePanel />
     </RoomLayout>
   );

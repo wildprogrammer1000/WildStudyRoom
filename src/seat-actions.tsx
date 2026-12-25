@@ -108,6 +108,11 @@ export function SeatMenu({
           <h2>
             <span className="number">{pad(target.seat)}번</span> 공부 중
           </h2>
+          {target.status && (
+            <div className="menu-status">
+              <bdi>{target.status}</bdi>
+            </div>
+          )}
           <p>{timeText(target.endsAt, now)} 퇴실 예정</p>
           {actions.map(({ id, label, icon: Icon }) => (
             <button key={id} className="action-line" onClick={() => setCurrent(id)}>

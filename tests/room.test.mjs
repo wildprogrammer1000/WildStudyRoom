@@ -130,6 +130,28 @@ test("cheers target the current visit, enforce cooldowns and expire with the rec
   assert.deepEqual(room(second, b.active.endsAt).cheers, []);
 });
 
+test("status writes are rate-limited per visit and their contents are purged on checkout or expiry", (t) => {
+  const store = database(t);
+  const { active } = store.room(first, start, enter(3));
+  const status = (id, message) => ({ kind: "status", id, message });
+  const rows = store.db.prepare("SELECT message FROM study_statuses");
+  for (let i = 0; i < 10; i++) {
+    const result = store.room(first, start + i, status(active.id, "집중 " + i));
+    assert.equal(result.seats[0].status, "집중 " + i);
+  }
+  assert.equal(store.room(first, start + 9999, status(active.id, "차단")).status, 429);
+  assert.equal(rows.get().message, "집중 9");
+  assert.equal(store.room(first, start + 10000, status(active.id, "휴식")).seats[0].status, "휴식");
+  store.room(first, start + 10001, leave(active.id));
+  assert.equal(rows.get(), undefined);
+  const next = store.room(second, start + 10002, enter(3));
+  assert.equal("status" in next.seats[0], false);
+  store.room(second, start + 10003, status(next.active.id, "독서"));
+  assert.equal(rows.get().message, "독서");
+  store.purgeVisitData(next.active.endsAt);
+  assert.equal(rows.get(), undefined);
+});
+
 test("build history persists, skips restarts and records rollbacks in activation order", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "studyroom-version-"));
   const path = join(directory, "room.sqlite");

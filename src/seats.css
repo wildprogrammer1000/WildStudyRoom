@@ -1,3 +1,19 @@
+/* Keep available seats distinct from gray occupied desks in a scaled-down broadcast. */
+:is(.live, .board) {
+  --available-fill: var(--accent);
+  --available-stroke: #5036bd;
+}
+:is(.live, .board) .desk:not(.taken, .chosen) {
+  --fill: var(--available-fill);
+  --stroke: var(--available-stroke);
+  --depth: #5c40d7;
+  --chair: #a18cff;
+  color: white;
+}
+:is(.live, .board) .legend i:not(.taken, .chosen) {
+  background: var(--available-fill);
+  border-color: var(--available-stroke);
+}
 .desk span.in-use {
   flex-direction: column;
   line-height: 1.15;
