@@ -106,12 +106,12 @@ export function RankingDialog({ close }: { close: () => void }) {
           </div>
           {data.entries.length ? (
             <ol className="rank-list" key={period} aria-label={`${periods[period].label} 순공시간 순위`} tabIndex={0}>
-              {data.entries.map(({ rank, guest, seconds, mine }, index) => (
+              {data.entries.map(({ rank, guest, nickname, seconds, mine }, index) => (
                 <li key={index} value={rank} className={mine ? "rank-mine" : ""}>
                   <span className="rank-place">
                     {rank <= 3 ? <span role="img" aria-label={`${rank}위`}>{["🥇", "🥈", "🥉"][rank - 1]}</span> : `${rank}위`}
                   </span>
-                  <span>게스트 {guest}</span>
+                  <span className="rank-name" title={nickname}>{nickname ?? `게스트 ${guest}`}</span>
                   {mine && <small>나</small>}
                   <strong>{clock(seconds)}</strong>
                 </li>

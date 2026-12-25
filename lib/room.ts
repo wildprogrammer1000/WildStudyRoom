@@ -55,12 +55,14 @@ export type Cheer = {
 };
 
 export type RoomEvent =
-  { type: "room"; now: number; seats: SeatInfo[]; todayUsers: number; self?: true } | { type: "cheer" };
+  | { type: "room"; now: number; seats: SeatInfo[]; todayUsers: number; self?: true }
+  | { type: "cheer" | "profile" };
 
 export type RoomState = {
   now: number;
   /** Four-digit display number only. Not an identifier or session credential. */
   guest: string;
+  nickname?: string;
   todayUsers: number;
   occupied: number[];
   seats: SeatInfo[];

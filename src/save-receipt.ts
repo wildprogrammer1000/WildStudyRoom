@@ -7,11 +7,14 @@ const ink = "#292746";
 const violet = "#7054e9";
 const muted = "#66627e";
 
-function studySummary(receipt: Receipt, now: number) {
+export function studySummary(receipt: Receipt, now: number) {
   const { total, study, rest } = visitTimes(receipt, now);
   // Allocate the fractional second once so the displayed parts add up to the total.
   const extra = Math.floor(total / 1000) - Math.floor(study / 1000) - Math.floor(rest / 1000);
-  const studySeconds = Math.floor(study / 1000) + (study % 1000 >= rest % 1000 ? extra : 0);
+  // While live, assign any carry to the running clock so the paused one never ticks.
+  const active = receipt.leftAt == null && now < receipt.endsAt;
+  const carryToStudy = active ? receipt.restStartedAt == null : study % 1000 >= rest % 1000;
+  const studySeconds = Math.floor(study / 1000) + (carryToStudy ? extra : 0);
   const restSeconds = Math.floor(total / 1000) - studySeconds;
   const fraction = total ? study / total : 0;
   const percent = Math.round(fraction * 100);
@@ -147,7 +150,7 @@ export function ticketData(receipt: Receipt, now: number) {
     [done ? "퇴실 시간" : "퇴실 예정", timeText(end, startedAt)],
   ];
   // Do not invent a study/rest ratio for old, untracked receipts.
-  const summary = done && receipt.restMs != null ? studySummary(receipt, now) : null;
+  const summary = receipt.restMs != null ? studySummary(receipt, now) : null;
   if (done && !summary) fields.push(["공부 시간", elapsed(end - startedAt)]);
   return { ticket, fields, summary, gold, subtitle, editionLabel };
 }
@@ -168,7 +171,7 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   canvas.width = 440 * 3;
   canvas.height = height * 3;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("영수증 이미지를 만들 수 없어요.");
+  if (!ctx) throw new Error("스터디 티켓 이미지를 만들 수 없어요.");
   ctx.scale(3, 3);
   if (gold) {
     const foil = ctx.createLinearGradient(0, 0, 440, height);
@@ -242,7 +245,7 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   ctx.textAlign = "center";
   ctx.fillStyle = accent;
   ctx.font = '700 18px "Pretendard", sans-serif';
-  ctx.fillText("공부 기록 확인", 290, divider + 65);
+  ctx.fillText("스터디 티켓 확인", 290, divider + 65);
   ctx.fillStyle = muted;
   ctx.font = '500 15px "Pretendard", sans-serif';
   ctx.fillText("QR 코드를 스캔하세요", 290, divider + 91);
@@ -251,10 +254,10 @@ export async function saveReceipt(receipt: Receipt, now: number): Promise<void> 
   ctx.fillText(`NO. ${ticket}`, 290, divider + 121);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("영수증을 저장할 수 없어요.");
+  if (!blob) throw new Error("스터디 티켓을 저장할 수 없어요.");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `야생스터디카페_${dateText(receipt.startedAt)}_${ticket}.png`;
+  link.download = `야생_스터디티켓_${dateText(receipt.startedAt)}_${ticket}.png`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareLoop, sounds } from "../src/rain-loop.ts";
+import { loopPosition, prepareLoop, sounds } from "../src/rain-loop.ts";
 
 for (const sound of sounds) {
   test(`${sound.id}: only the loop seam changes and both channels wrap to the next frame`, () => {
@@ -25,3 +25,12 @@ for (const sound of sounds) {
     }
   });
 }
+
+test("resume plays the intro once, then wraps around the trimmed loop, not the raw file", () => {
+  const loop = { loopStart: 0.5, loopEnd: 10 };
+  assert.equal(loopPosition(0.2, loop), 0.2);
+  assert.equal(loopPosition(9.75, loop), 9.75);
+  assert.equal(loopPosition(10, loop), 0.5);
+  assert.equal(loopPosition(19.5, loop), 0.5);
+  assert.equal(loopPosition(10 + 9.5 * 400 + 0.25, loop), 0.75);
+});

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CAPACITY, DURATIONS } from "../lib/room.ts";
+import { nicknameError } from "../lib/nickname.ts";
 import { deviceApi, resolveGuest } from "./devices.ts";
 import { guestNumber } from "./guest.ts";
 import { roomSnapshot, type RoomEvents } from "./events.ts";
@@ -110,18 +111,19 @@ export async function api(
   const devices = pathname.startsWith("/api/devices/");
   const cheers = pathname === "/api/cheers";
   const status = pathname === "/api/status";
+  const nickname = pathname === "/api/nickname" || pathname === "/api/nickname/check";
   const verification = pathname.startsWith("/api/verify/");
   const timer = pathname === "/api/timer";
   const room = pathname === "/api/room";
   const readOnly = ["/api/history", "/api/rankings", "/api/seats", "/api/version"].includes(pathname);
-  if (!timer && !room && !devices && !cheers && !status && !verification && !readOnly) {
+  if (!timer && !room && !devices && !cheers && !status && !nickname && !verification && !readOnly) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
   const methods = timer
     ? ["GET", "POST"]
     : room
       ? ["GET", "POST", "PATCH", "DELETE"]
-      : devices || cheers || status
+      : devices || cheers || status || nickname
         ? ["POST"]
         : ["GET"];
   if (!methods.includes(req.method ?? "")) {
@@ -136,7 +138,7 @@ export async function api(
     const id = pathname.slice("/api/verify/".length);
     const now = Date.now();
     const receipt = receiptId.test(id) ? store.verify(id.toLowerCase(), now) : null;
-    return receipt ? json(res, 200, { now, receipt }) : fail(404, "영수증을 찾을 수 없어요.");
+    return receipt ? json(res, 200, { now, receipt }) : fail(404, "스터디 티켓을 찾을 수 없어요.");
   }
   if (!reading) {
     const origin = publicOrigin ?? `http://${req.headers.host}`;
@@ -188,6 +190,19 @@ export async function api(
   const body = await readBody(req).catch(() => null);
   if (!body) return fail(400, "요청 내용을 확인해 주세요.");
   const now = Date.now();
+  if (nickname) {
+    const name = typeof body.nickname === "string" ? body.nickname.normalize("NFC") : "";
+    const error = nicknameError(name);
+    if (error) return fail(400, error);
+    const checking = pathname === "/api/nickname/check";
+    const accepted = checking
+      ? store.profiles.available(guest.key, name)
+      : store.profiles.save(guest.key, name);
+    if (!accepted) return fail(409, "이미 사용 중인 닉네임이에요.");
+    if (checking) return json(res, 200, { available: true });
+    events.notifyGuest(guest.key, "profile");
+    return json(res, 200, store.room(guest, now));
+  }
   if (cheers) {
     const { seat, visit, message } = body;
     if (!validSeat(seat) || typeof visit !== "string" || typeof message !== "string") {
@@ -195,7 +210,7 @@ export async function api(
     }
     const result = store.cheers.send(guest.key, seat, visit, message, now);
     if (result.error !== undefined) return fail(result.status, result.error);
-    events.cheer(result.recipient);
+    events.notifyGuest(result.recipient, "cheer");
     return json(res, 200, { ok: true });
   }
   let change: Change | null;

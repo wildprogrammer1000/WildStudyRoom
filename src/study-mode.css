@@ -44,7 +44,7 @@
 }
 .study-chart {
   display: grid;
-  grid-template-columns: clamp(62px, 19vw, 80px) 1fr;
+  grid-template-columns: minmax(0, clamp(62px, 19vw, 80px)) 1fr;
   column-gap: clamp(10px, 3.5vw, 20px);
   text-align: left;
   font-variant-numeric: tabular-nums;
@@ -129,7 +129,7 @@
     margin-block: 9px 12px;
   }
 }
-@media (max-width: 385px) {
+@media (max-width: 400px) {
   .study-slice {
     font-size: 0.82rem;
     gap: 4px;
@@ -144,5 +144,25 @@
   .paper:has(.study-chart),
   .verify-content .study-chart {
     padding-inline: 12px;
+  }
+}
+
+@media (max-width: 350px) {
+  .study-chart {
+    column-gap: 7px;
+  }
+  .study-slice {
+    gap: 3px;
+    font-size: 0.78rem;
+  }
+  .study-slice strong {
+    font-size: 0.85rem;
+  }
+  .ticket-dialog .copy-verification {
+    font-size: 0.8rem;
+    padding-inline: 4px;
+  }
+  .ticket-dialog .receipt-qr strong {
+    font-size: 0.9rem;
   }
 }

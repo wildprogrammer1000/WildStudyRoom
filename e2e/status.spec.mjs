@@ -1,3 +1,4 @@
+import { checkIn } from "./admission.mjs";
 import { test, expect } from "@playwright/test";
 
 test("a guest can publish, edit and clear their seat bubble live on mobile and the broadcast board", async ({
@@ -33,8 +34,8 @@ test("a guest can publish, edit and clear their seat bubble live on mobile and t
 
   try {
     await Promise.all([page.goto("/"), visitor.goto("/"), board.goto("/live/seats")]);
-    await desk(page).click();
-    await page.locator(".enter").click();
+    await visitor.getByRole("button", { name: "좌석 현황" }).click();
+    await checkIn(page, seat);
     await page.getByRole("button", { name: "확인", exact: true }).click();
     await expect.poll(() => frames.at(-1)?.seat).toBe(seat);
     await page.getByRole("button", { name: "상태메시지 설정", exact: true }).click();

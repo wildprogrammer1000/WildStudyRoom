@@ -1,3 +1,4 @@
+import { checkIn } from "./admission.mjs";
 import { test, expect } from "@playwright/test";
 
 test("checks on visibility, defers one release and reloads without losing the seat", async ({ page }) => {
@@ -14,8 +15,7 @@ test("checks on visibility, defers one release and reloads without losing the se
   const { version } = await (await first).json();
   expect(version).toBeTruthy();
   await expect(notice).toHaveCount(0);
-  await page.locator(".desk").nth(6).click();
-  await page.locator(".enter").click();
+  await checkIn(page, 7);
   await page.getByRole("button", { name: "확인", exact: true }).click();
   const room = async () => (await (await page.request.get("/api/room")).json()).active;
   const seat = await room();

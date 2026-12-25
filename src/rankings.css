@@ -110,10 +110,16 @@
   border-radius: 10px;
 }
 .rank-place {
+  flex-shrink: 0;
   width: 38px;
   color: var(--muted);
   text-align: center;
   font-size: .825rem;
+}
+.rank-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rank-place span {
   font-size: 1.36rem;

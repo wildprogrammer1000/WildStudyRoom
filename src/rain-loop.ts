@@ -25,3 +25,9 @@ export function prepareLoop(buffer: AudioBuffer, sound: Sound) {
   }
   return { loopStart: fade / buffer.sampleRate, loopEnd: end / buffer.sampleRate };
 }
+
+// The intro plays only once. Every subsequent lap starts just after the crossfade.
+export function loopPosition(seconds: number, { loopStart, loopEnd }: { loopStart: number; loopEnd: number }) {
+  if (seconds < loopEnd) return seconds;
+  return loopStart + ((seconds - loopEnd) % (loopEnd - loopStart));
+}

@@ -8,11 +8,13 @@ import {
   Copy,
   Download,
   KeyRound,
+  Pencil,
   ReceiptText,
   ShieldAlert,
   Smartphone,
 } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
+import { nicknameError, NICKNAME_LIMIT } from "../lib/nickname";
 import { Pixel } from "./art";
 import { Modal } from "./receipts";
 import { countdown, dateText } from "./time";
@@ -103,7 +105,7 @@ function PrivateCode({ kind, back }: { kind: Kind; back: () => void }) {
       </button>
       <h2>{recovery ? "개인 복구 QR" : "다른 기기 연결"}</h2>
       <p className="device-warning">
-        <ShieldAlert size={19} />이 QR과 링크로 내 영수증을 보거나 퇴실할 수 있어요. 다른 사람에게 보여
+        <ShieldAlert size={19} />이 QR과 링크로 내 스터디 티켓을 보거나 퇴실할 수 있어요. 다른 사람에게 보여
         주거나 공유하지 마세요.
       </p>
       {!grant ? (
@@ -165,30 +167,135 @@ function PrivateCode({ kind, back }: { kind: Kind; back: () => void }) {
   );
 }
 
+function NicknameEditor({
+  current,
+  save,
+  back,
+}: {
+  current?: string;
+  save: (name: string) => Promise<void>;
+  back: () => void;
+}) {
+  const [draft, setDraft] = useState(current ?? "");
+  const [checked, setChecked] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const name = draft.normalize("NFC");
+  const invalid = nicknameError(name);
+  const unchanged = name === current;
+  const canCheck = !busy && !invalid && !unchanged;
+  const available = !!name && name === checked && !unchanged;
+  const warning = error || (draft && invalid);
+
+  async function submit() {
+    if (!canCheck) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (available) {
+        await save(name);
+        back();
+      } else {
+        await request("/api/nickname/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nickname: name }),
+        });
+        setChecked(name);
+      }
+    } catch (err) {
+      setChecked("");
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="nickname-editor"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <h2>
+        <Pencil size={20} />닉네임 변경
+      </h2>
+      <p>공부 랭킹에 공개되는 이름이에요. 개인 정보는 넣지 마세요.</p>
+      <div className="nickname-field">
+        <input
+          autoFocus
+          aria-label="새 닉네임"
+          aria-describedby="nickname-rules nickname-feedback"
+          aria-invalid={!!warning}
+          placeholder="새 닉네임"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          readOnly={busy}
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setChecked("");
+            setError("");
+          }}
+        />
+        <button className="secondary" type={available ? "button" : "submit"} disabled={!canCheck || available}>
+          {busy && !available ? "확인 중…" : "중복 확인"}
+        </button>
+      </div>
+      <p id="nickname-rules">2~{NICKNAME_LIMIT}자 · 한글, 영문, 숫자, 밑줄(_)</p>
+      <p id="nickname-feedback" role="status" className={warning ? "warning" : available ? "accent" : ""}>
+        {warning || (unchanged && "현재 사용 중인 닉네임이에요.") || (available && "사용할 수 있는 닉네임이에요.")}
+      </p>
+      <div className="dialog-actions">
+        <button type="button" className="secondary" disabled={busy} onClick={back}>
+          취소
+        </button>
+        <button className="primary" disabled={busy || !available}>
+          {busy && available ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function GuestProfile({
   guest,
+  nickname,
+  saveNickname,
   close,
   history,
 }: {
   guest: string;
+  nickname?: string;
+  saveNickname: (name: string) => Promise<void>;
   close: () => void;
   history: () => void;
 }) {
-  const [kind, setKind] = useState<Kind>();
+  const [kind, setKind] = useState<Kind | "nickname">();
+  const back = () => setKind(undefined);
   return (
     <Modal label="게스트 정보" kind="guest-profile" close={close}>
-      {kind ? (
-        <PrivateCode kind={kind} back={() => setKind(undefined)} />
+      {kind === "nickname" ? (
+        <NicknameEditor current={nickname} save={saveNickname} back={back} />
+      ) : kind ? (
+        <PrivateCode kind={kind} back={back} />
       ) : (
         <>
           <h2>
             <Pixel name="cat" />
-            게스트 {guest}
+            <span>{nickname ?? `게스트 ${guest}`}</span>
           </h2>
-          <p>게스트 번호는 표시용이에요. 브라우저 쿠키를 지우기 전에 복구 QR을 저장해 두세요.</p>
+          <p>브라우저 쿠키를 지우기 전에 복구 QR을 저장해 두세요. 닉네임만으로는 기록을 복구할 수 없어요.</p>
           <div className="device-options">
+            <button onClick={() => setKind("nickname")}>
+              <Pencil />닉네임 변경
+              <ChevronRight />
+            </button>
             <button onClick={history}>
-              <ReceiptText />공부 이용 내역 보기
+              <ReceiptText />이용내역 보기
               <ChevronRight />
             </button>
             <button onClick={() => setKind("link")}>
@@ -243,7 +350,7 @@ export function LinkDevice() {
           <>
             <h2>{recovery ? "공부 기록을 복구할까요?" : "이 기기를 연결할까요?"}</h2>
             <p>
-              본인이 발급한 QR인지 확인해 주세요. 연결된 기기끼리는 영수증과 이용 중인 좌석, 받은 응원
+              본인이 발급한 QR인지 확인해 주세요. 연결된 기기끼리는 스터디 티켓과 이용 중인 좌석, 받은 응원
               메시지를 공유해요.
             </p>
             <p className="device-warning">

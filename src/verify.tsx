@@ -5,30 +5,34 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, DoorOpen, ReceiptText } from "lucide-react";
 import type { Receipt } from "../lib/room";
 import { StudyChart } from "./study-chart";
-import { ticketData } from "./save-receipt";
-import { countdown, elapsed } from "./time";
+import { studySummary, ticketData } from "./save-receipt";
+import { elapsed, elapsedClock } from "./time";
 import { useRoom } from "./use-room";
 
 type Verification = { receipt: Receipt; now: number };
 
-// Subscribe only while this receipt is open, and only to the public seat map.
-// A seat being vacated is a signal to re-read the original record, not proof
-// of how long the guest stayed: another guest may already occupy the seat.
-function LiveTime({ receipt, refresh }: { receipt: Receipt; refresh: () => void }) {
-  const { seats, now, offline } = useRoom(true);
-  const elapsedMs = Math.max(0, Math.min(receipt.endsAt, now) - receipt.startedAt);
-  const expired = now >= receipt.endsAt;
-  const visit = useRef<string | undefined>(undefined);
+// Mode switches trigger a room event, but the public map deliberately omits
+// break data. Re-read only this shared ticket on snapshots, not on clock ticks.
+function LiveStudy({ record, refresh }: { record: Verification; refresh: () => void }) {
+  const { receipt } = record;
+  const { seats, now, offline } = useRoom(true, { now: record.now });
+  const clock = seats ? Math.max(now, record.now) : record.now;
+  const expired = clock >= receipt.endsAt;
   useEffect(() => {
-    if (!seats) return;
-    const occupant = seats.find((s) => s.seat === receipt.seat);
-    visit.current ??= occupant?.visit;
-    if (expired || occupant?.endsAt !== receipt.endsAt || occupant.visit !== visit.current) refresh();
-  }, [seats, expired, receipt.seat, receipt.endsAt, refresh]);
+    if (seats || expired) refresh();
+  }, [seats, expired, refresh]);
+
   return (
     <>
-      <span>{offline ? "실시간 연결 확인 중" : "입실 후 경과 시간"}</span>
-      <strong>{seats ? countdown(Math.floor(elapsedMs / 1000) * 1000) : "--:--:--"}</strong>
+      {offline && <p role="status">실시간 연결 확인 중</p>}
+      {receipt.restMs != null ? (
+        <StudyChart summary={studySummary(receipt, clock)} />
+      ) : (
+        <div className="verify-time">
+          <span>입실 후 경과 시간</span>
+          <strong>{elapsedClock(Math.min(clock, receipt.endsAt) - receipt.startedAt)}</strong>
+        </div>
+      )}
     </>
   );
 }
@@ -38,7 +42,7 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
   const [error, setError] = useState("");
   const current = useRef<AbortController | null>(null);
   const refresh = useCallback(async () => {
-    if (current.current) return;
+    current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
     try {
@@ -48,12 +52,14 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
       });
       if (response.status === 404 || response.status === 400) {
-        setError("해당 영수증을 찾을 수 없어요. QR 코드나 링크를 다시 확인해 주세요.");
+        setError("해당 스터디 티켓을 찾을 수 없어요. QR 코드나 링크를 다시 확인해 주세요.");
         setRecord(undefined);
         return;
       }
       if (!response.ok) throw new Error();
-      setRecord(await response.json());
+      const next = await response.json();
+      if (controller.signal.aborted) return;
+      setRecord(next);
       setError("");
     } catch {
       if (!controller.signal.aborted) setError("기록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -78,7 +84,7 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
       <article className={data?.gold ? "verification gold" : "verification"}>
         <div className="verify-sky">
           <Brand />
-          <p>{data?.editionLabel ?? "STUDY RECEIPT"}</p>
+          <p>{data?.editionLabel ?? "STUDY TICKET"}</p>
         </div>
         <div className="verify-content">
           {receipt && data && (
@@ -92,18 +98,14 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
                   {error ? "확인 중" : active ? "이용 중" : "이용 완료"}
                 </span>
               </div>
-              {data.summary ? (
+              {active ? (
+                <LiveStudy record={record} refresh={refresh} />
+              ) : data.summary ? (
                 <StudyChart summary={data.summary} />
               ) : (
                 <div className="verify-time">
-                  {active ? (
-                    <LiveTime receipt={receipt} refresh={refresh} />
-                  ) : (
-                    <>
-                      <span>총 이용 시간</span>
-                      <strong>{elapsed((receipt.leftAt ?? receipt.endsAt) - receipt.startedAt)}</strong>
-                    </>
-                  )}
+                  <span>총 이용 시간</span>
+                  <strong>{elapsed((receipt.leftAt ?? receipt.endsAt) - receipt.startedAt)}</strong>
                 </div>
               )}
               <dl>
@@ -129,7 +131,7 @@ export function VerifyPage({ id, initial }: { id: string; initial: Verification 
               <button onClick={refresh}>다시 확인하기</button>
             </div>
           ) : !record ? (
-            <p role="status">영수증을 확인하고 있어요.</p>
+            <p role="status">스터디 티켓을 확인하고 있어요.</p>
           ) : (
             <p className="verify-note">
               {data?.summary

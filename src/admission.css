@@ -1,0 +1,516 @@
+.admission {
+  grid-column: 1 / -1;
+  width: min(100%, 1060px);
+  margin: clamp(0px, 6svh - 30px, 52px) auto 0;
+  min-width: 0;
+}
+.kiosk-home {
+  display: grid;
+  gap: clamp(18px, 2vw, 26px);
+}
+.lobby-display {
+  overflow: hidden;
+  padding: 0;
+}
+.lobby-window {
+  position: relative;
+  background:
+    linear-gradient(90deg, #1917497a, transparent 57%),
+    url("/twilight.webp") center 65% / cover no-repeat #292353;
+  aspect-ratio: 3.22;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: white;
+  padding: 0 6% 2%;
+  text-shadow:
+    0 3px 0 #21184a96,
+    0 2px 16px #22164a66;
+}
+.lobby-date {
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
+  font-weight: 620;
+  margin: 0 0 0.5em 0.2em;
+  letter-spacing: 0.035em;
+}
+.lobby-window time {
+  font: 700 clamp(3.6rem, 7.4vw, 5.8rem)/1.16 var(--pixel);
+}
+.lobby-window .digits {
+  justify-content: flex-start;
+  align-items: baseline;
+  color: inherit;
+  font-size: inherit;
+  margin: 0;
+}
+.lobby-window .digits span:nth-child(n + 6) {
+  font-size: 0.54em;
+  color: #e9dfff;
+}
+.lobby-window .digits span:nth-child(6) {
+  margin-left: 0.12em;
+}
+.lobby-stats,
+.availability {
+  display: flex;
+  align-items: center;
+}
+.lobby-stats {
+  justify-content: space-between;
+  padding: 22px 34px;
+  gap: 14px;
+}
+.availability {
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.14rem;
+}
+.availability span {
+  color: var(--muted);
+  font-size: 1.06rem;
+}
+.availability strong {
+  color: var(--accent);
+  font: 700 1.55rem var(--pixel);
+}
+.lobby-actions {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: var(--gap);
+}
+.lobby-actions button,
+.duration-grid button {
+  border: 1px solid #d8d3ee;
+  background: white;
+  border-radius: 18px;
+  box-shadow:
+    0 4px #e1ddf4,
+    0 8px 16px #38227707;
+  font: 700 clamp(1.1rem, 1.8vw, 1.45rem) var(--pixel);
+  min-height: clamp(100px, 15svh, 138px);
+  gap: 16px;
+  padding: 0 clamp(18px, 2.4vw, 32px);
+}
+.lobby-actions .pixel {
+  width: 42px;
+}
+.lobby-actions .ticket {
+  width: 48px;
+}
+.lobby-actions .lucide {
+  margin-left: auto;
+  color: #968db5;
+}
+.lobby-actions .enter {
+  background: var(--accent);
+  color: #fff;
+  border-color: #5c40d3;
+  box-shadow:
+    0 5px #4931b0,
+    inset 0 2px #ffffff30;
+  margin: 0;
+}
+.lobby-actions .enter .lucide {
+  width: 28px;
+  height: 28px;
+  color: inherit;
+}
+.lobby-actions button:enabled:hover,
+.duration-grid button:enabled:hover {
+  transform: translateY(-2px);
+  background-color: #f8f6ff;
+  border-color: #9981ef;
+}
+.lobby-actions .enter:enabled:hover {
+  background: #6141e0;
+}
+.lobby-actions button:disabled,
+.duration-grid button:disabled {
+  opacity: 0.62;
+}
+.admission-steps {
+  width: min(100%, 850px);
+  outline: none;
+  margin-top: clamp(2px, 5svh - 34px, 40px);
+}
+.admission-progress,
+.admission-progress li,
+.admission-progress span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.admission-progress {
+  padding: 0;
+  margin: 0 auto clamp(18px, 3svh, 32px);
+  font-weight: 680;
+  color: var(--muted);
+}
+.admission-progress li {
+  gap: 9px;
+  white-space: nowrap;
+}
+.admission-progress li + li::before {
+  content: "";
+  height: 2px;
+  width: clamp(24px, 6vw, 80px);
+  background: #dcd7f1;
+  margin: 0 14px 0 23px;
+}
+.admission-progress span {
+  border-radius: 50%;
+  width: 32px;
+  aspect-ratio: 1;
+  background: #e7e4f3;
+  font-size: 0.94rem;
+}
+.admission-progress :is([aria-current], .done) {
+  color: #5c40ce;
+}
+.admission-progress [aria-current] span {
+  background: var(--accent);
+  color: white;
+}
+.admission-progress .done span {
+  background: #e4dcff;
+}
+.duration-panel,
+.confirm-panel {
+  padding: clamp(24px, 4vw, 46px);
+  text-align: center;
+  margin: auto;
+}
+.duration-panel h2,
+.confirm-panel h2 {
+  font-size: clamp(1.3rem, 2.5vw, 1.65rem);
+  justify-content: center;
+}
+.duration-panel p {
+  margin-top: 12px;
+  font-weight: 680;
+  color: var(--accent);
+}
+.duration-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin: 32px auto 36px;
+}
+.duration-grid button {
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  min-height: clamp(104px, 15svh, 140px);
+  color: #423464;
+}
+.duration-grid small {
+  font:
+    580 0.92rem Pretendard,
+    sans-serif;
+  color: var(--muted);
+}
+.duration-grid button[aria-pressed="true"] {
+  background: #f1edff;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.admission .secondary {
+  min-width: 128px;
+  min-height: 52px;
+}
+.admission-actions {
+  display: flex;
+  gap: 16px;
+}
+.admission-actions .primary {
+  flex: 1;
+}
+.admission .desk {
+  scroll-margin-block-end: 124px;
+}
+.lobby:has(.admission-steps) + .toast {
+  pointer-events: none;
+  top: 12px;
+  bottom: auto;
+}
+.seat-actions {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  margin: 10px -4px 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 4px max(env(safe-area-inset-bottom), 12px);
+  background: #f6f5fd;
+  border-radius: 12px;
+}
+.seat-actions > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.seat-actions span {
+  color: #635d7b;
+  font-weight: 550;
+  font-size: 0.94rem;
+}
+.seat-actions .primary {
+  max-width: 180px;
+}
+.confirm-panel {
+  width: min(100%, 540px);
+}
+.seat-preview {
+  font: 700 1.42rem var(--pixel);
+  color: #6143d8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #f3efff;
+  padding: 24px 0;
+  border-radius: 14px;
+  margin: 30px auto 20px;
+}
+.seat-preview .pixel {
+  width: 34px;
+}
+.seat-preview.vip-label {
+  background: #fff3cc;
+  color: #88500a;
+}
+.confirm-panel dl {
+  color: #625d7c;
+  font-size: 1.08rem;
+  font-weight: 580;
+  margin-bottom: 26px;
+}
+.confirm-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 5px;
+}
+.confirm-panel dd {
+  font-weight: 760;
+  color: #302848;
+  font-variant-numeric: tabular-nums;
+}
+.confirm-panel dl > div:last-child {
+  border-top: 1px dashed #d0cbe7;
+  margin-top: 8px;
+  padding-top: 20px;
+}
+.confirm-panel dl > div:last-child dd {
+  color: var(--accent);
+}
+.issuing .dialog-content::before {
+  content: "";
+  display: block;
+  height: 8px;
+  margin: 0 -5px -4px;
+  background: #3a3355;
+  border-radius: 6px;
+  box-shadow:
+    0 1px 0 #fff9,
+    inset 0 3px 0 #221e33;
+}
+.issuing .paper {
+  position: relative;
+  animation: issue-ticket 0.5s steps(16, end);
+}
+@keyframes issue-ticket {
+  from {
+    transform: translateY(-92%);
+    clip-path: inset(92% 0 0);
+  }
+  to {
+    transform: translateY(0);
+    clip-path: inset(0);
+  }
+}
+@media (max-width: 800px) {
+  .lobby-actions button {
+    gap: 10px;
+    padding: 0 16px;
+  }
+  .lobby-actions .pixel {
+    width: 34px;
+  }
+  .lobby-stats {
+    padding: 18px 24px;
+  }
+  .seat-actions > div {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+@media (max-width: 690px) {
+  .lobby-window {
+    aspect-ratio: 1.65;
+    background-position: 78% center;
+    background-image: linear-gradient(110deg, #161243bd, transparent 78%), url("/twilight.webp");
+    padding: 0 0 8% 6%;
+  }
+  .lobby-window time {
+    font-size: clamp(2.45rem, 11.2vw, 4.2rem);
+  }
+  .lobby-date {
+    font-size: 0.89rem;
+  }
+  .lobby-stats {
+    flex-direction: column;
+  }
+  .availability {
+    font-size: 1rem;
+  }
+  .availability strong {
+    font-size: 1.34rem;
+  }
+  .lobby-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lobby-actions .enter {
+    grid-column: 1 / -1;
+    min-height: 82px;
+    font-size: 1.3rem;
+  }
+  .lobby-actions button {
+    justify-content: center;
+    border-radius: 14px;
+  }
+  .lobby-actions button:not(.enter) {
+    flex-direction: column;
+    padding: 0;
+  }
+  .lobby-actions .lucide {
+    display: none;
+  }
+  .lobby-actions .enter .lucide {
+    display: block;
+    margin-left: 4px;
+    width: 22px;
+  }
+  .admission-progress {
+    font-size: 0.85rem;
+  }
+  .admission-progress li {
+    gap: 5px;
+  }
+  .admission-progress li + li::before {
+    width: 4vw;
+    margin: 0 2px 0 7px;
+  }
+  .admission-progress span {
+    width: 24px;
+    font-size: 0.8rem;
+  }
+  .duration-panel,
+  .confirm-panel {
+    padding: 28px var(--pad) 22px;
+  }
+  .duration-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin: 24px 0;
+  }
+  .duration-grid button {
+    min-height: clamp(80px, 12svh, 104px);
+    border-radius: 12px;
+  }
+  .duration-grid small {
+    font-size: 0.82rem;
+  }
+  .admission-actions {
+    gap: 8px;
+  }
+  .admission .secondary {
+    min-width: 90px;
+    gap: 3px;
+  }
+  .seat-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+  }
+  .seat-actions > div {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    flex-direction: row;
+    justify-content: center;
+    gap: 10px;
+    font-size: 0.94rem;
+  }
+  .seat-actions span {
+    font-size: 0.85rem;
+  }
+  .seat-actions .primary {
+    max-width: none;
+  }
+  .seat-preview {
+    font-size: 1.18rem;
+  }
+}
+@media (max-width: 370px) {
+  .admission-progress {
+    font-size: 0.76rem;
+  }
+  .admission-progress span {
+    width: 21px;
+  }
+  .lobby-stats {
+    padding-inline: 8px;
+  }
+  .seat-actions > div {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+/* Keep the newly issued ticket and its confirmation together on short displays. */
+@media (max-height: 810px) {
+  .ticket-dialog.issuing .paper > .pixel,
+  .ticket-dialog.issuing .paper h2 {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 3px;
+  }
+  .ticket-dialog.issuing .paper > .pixel {
+    width: 30px;
+  }
+  .issuing .paper .subtitle {
+    margin-top: 4px;
+  }
+  .issuing .paper .study-chart {
+    margin-top: 10px;
+    padding-top: 9px;
+  }
+}
+@media (max-height: 730px) {
+  .ticket-dialog.issuing .dialog-content {
+    padding-block: 38px 14px;
+  }
+  .issuing .close {
+    top: 3px;
+  }
+  .ticket-dialog.issuing .paper {
+    padding-block: 14px;
+  }
+  .issuing .paper .subtitle {
+    display: inline-block;
+    vertical-align: middle;
+    margin-inline: 4px;
+  }
+  .issuing .paper .edition-label {
+    display: block;
+  }
+  .ticket-dialog.issuing .study-chart + dl {
+    margin-block: 8px 3px;
+    padding-block: 8px;
+    gap: 5px;
+  }
+  .ticket-dialog.issuing .public-note {
+    margin-block: 6px 8px;
+    font-size: 0.8rem;
+  }
+  .issuing .dialog-actions button {
+    min-height: 44px;
+  }
+}

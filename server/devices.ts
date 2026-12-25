@@ -84,7 +84,7 @@ export async function deviceApi(
   }
 
   // Consume and install the mapping in one transaction. A rejected scan must
-  // never use up a valid code or replace a guest with any existing receipts.
+  // never use up a valid code or orphan an existing profile or receipts.
   const cookie = random();
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -106,6 +106,10 @@ export async function deviceApi(
     if (db.prepare("SELECT 1 FROM receipts WHERE guest_key = ? LIMIT 1").get(guest.key)) {
       db.exec("ROLLBACK");
       return fail(409, "이 브라우저에 공부 기록이 있어요. 기록이 없는 다른 브라우저에서 열어 주세요.");
+    }
+    if (db.prepare("SELECT 1 FROM guest_profiles WHERE guest_key = ?").get(guest.key)) {
+      db.exec("ROLLBACK");
+      return fail(409, "이 브라우저에 설정한 닉네임이 있어요. 다른 브라우저에서 열어 주세요.");
     }
     db.prepare("INSERT INTO linked_devices(cookie_hash, owner, expires_at) VALUES (?, ?, ?)").run(
       digest(cookie),

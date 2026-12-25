@@ -2,6 +2,7 @@ import { KST_OFFSET_MS } from "../lib/kst.ts";
 
 export const pad = (n: number) => String(n).padStart(2, "0");
 const kst = (ms: number) => new Date(ms + KST_OFFSET_MS);
+export const weekday = (ms: number) => "일월화수목금토"[kst(ms).getUTCDay()];
 export function dateText(ms: number) {
   const date = kst(ms);
   const y = date.getUTCFullYear(),

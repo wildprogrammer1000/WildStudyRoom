@@ -51,7 +51,7 @@ test("completed study summaries use actual times and never invent breaks for leg
     ],
   );
   assert.equal(ticketData(receipt, receipt.endsAt).summary, null);
-  assert.equal(ticketData({ ...receipt, restMs: 0 }, start).summary, null);
+  assert.equal(ticketData({ ...receipt, restMs: 0 }, start).summary.empty, true);
   for (const [ms, expected] of [
     [0, [100, 0]],
     [3600000, [0, 100]],
@@ -68,4 +68,16 @@ test("completed study summaries use actual times and never invent breaks for leg
     zero.rows.map((r) => r.percent),
     [0, 0],
   );
+});
+
+test("live tickets advance only the current mode and stop at the scheduled end", () => {
+  const live = { ...receipt, restMs: 0, restStartedAt: start + 2750 };
+  const times = (ticket, ms) => ticketData(ticket, start + ms).summary.rows.map((row) => row.time);
+  assert.deepEqual(times(live, 3200), ["00:00:02", "00:00:01"]);
+  assert.deepEqual(times(live, 4800), ["00:00:02", "00:00:02"]);
+  const resumed = { ...live, restMs: 1750, restStartedAt: null };
+  assert.deepEqual(times(resumed, 5100), ["00:00:04", "00:00:01"]);
+  assert.deepEqual(times(resumed, 6950), ["00:00:05", "00:00:01"]);
+  assert.deepEqual(times(resumed, 3601000), times(resumed, 3600000));
+  assert.equal(ticketData(live, start + 11000).summary.rows[0].percent, 25);
 });

@@ -48,6 +48,21 @@ const grant = async (cookie, kind = "link") => {
 };
 const redeem = (cookie, code) => call(cookie, "/api/devices/redeem", code);
 
+test("Linked devices share a nickname without replacing an existing profile", async () => {
+  const owner = await call();
+  const other = await call();
+  const grantCode = await grant(owner.cookie);
+  await call(other.cookie, "/api/nickname", { nickname: "독서왕" });
+  assert.equal((await redeem(other.cookie, grantCode)).status, 409);
+  assert.equal((await call(other.cookie)).data.nickname, "독서왕");
+  const linked = await redeem((await call()).cookie, grantCode);
+  assert.equal(linked.status, 200);
+  await call(linked.cookie, "/api/nickname", { nickname: "열공왕" });
+  assert.equal((await call(owner.cookie)).data.nickname, "열공왕");
+  await call(owner.cookie, "/api/nickname", { nickname: "열공왕2" });
+  assert.equal((await call(linked.cookie)).data.nickname, "열공왕2");
+});
+
 test("A device gets a fresh cookie and can resume, check out, and see the same guest history", async () => {
   const owner = await call();
   const {

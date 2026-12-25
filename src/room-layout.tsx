@@ -20,6 +20,21 @@ export function Digits({ text }: { text: string }) {
   );
 }
 
+export function Attendance({ todayUsers, current }: { todayUsers?: number; current?: number }) {
+  return (
+    <div className="attendance" role="group" aria-label="이용자 현황">
+      <span title="오늘 0시부터 이용한 게스트 수 (한국 시간, 중복 제외)">
+        <UsersRound aria-hidden="true" />
+        오늘 이용자 <strong>{todayUsers?.toLocaleString("ko-KR") ?? "–"}명</strong>
+      </span>
+      <span title="현재 입실 중인 게스트 수">
+        <i aria-hidden="true" />
+        현재 이용자 <strong>{current ?? "–"}명</strong>
+      </span>
+    </div>
+  );
+}
+
 export function SeatMap({
   occupied,
   todayUsers,
@@ -56,16 +71,7 @@ export function SeatMap({
           </span>
           {!standalone && <FullscreenButton />}
         </div>
-        <div className="attendance" role="group" aria-label="이용자 현황">
-          <span title="오늘 0시부터 이용한 게스트 수 (한국 시간, 중복 제외)">
-            <UsersRound aria-hidden="true" />
-            오늘 이용자 <strong>{todayUsers?.toLocaleString("ko-KR") ?? "–"}명</strong>
-          </span>
-          <span title="현재 입실 중인 게스트 수">
-            <i aria-hidden="true" />
-            현재 이용자 <strong>{occupied?.length ?? "–"}명</strong>
-          </span>
-        </div>
+        <Attendance todayUsers={todayUsers} current={occupied?.length} />
         <div className="legend">
           <span>
             <i />
@@ -75,7 +81,7 @@ export function SeatMap({
             <Pixel name="crown" />
             VIP석
           </span>
-          {onSelect && (
+          {(onSelect || mine != null) && (
             <span>
               <i className="chosen" />
               선택
@@ -94,7 +100,7 @@ export function SeatMap({
           const taken = Boolean(info && !chosen);
           const until = info ? timeText(info.endsAt, now) : "";
           const vip = VIP_SEATS.includes(seat);
-          const label = pad(seat) + "번 좌석" + (vip ? ", VIP석 · 골드 영수증" : "");
+          const label = pad(seat) + "번 좌석" + (vip ? ", VIP석 · 골드 스터디 티켓" : "");
           const edit = info && seat === mine ? onEditStatus : undefined;
           const action = edit
             ? "상태메시지 설정"
@@ -111,7 +117,7 @@ export function SeatMap({
                 (info?.status ? ", 공부 상태: " + info.status : "")
               }
               aria-haspopup={action ? "dialog" : undefined}
-              title={[vip && "VIP석 · 골드 영수증", info?.status, action].filter(Boolean).join(" · ") || undefined}
+              title={[vip && "VIP석 · 골드 스터디 티켓", info?.status, action].filter(Boolean).join(" · ") || undefined}
               aria-pressed={chosen}
               disabled={locked || !occupied || (info ? !action : !!mine)}
               onClick={() => (edit ? edit() : info ? onVisit?.(info) : onSelect?.(seat))}
@@ -157,12 +163,14 @@ export function SeatMap({
 
 export function RoomLayout({
   streamer = false,
+  onHome,
   navigation,
   children,
   offline,
   refresh,
 }: {
   streamer?: boolean;
+  onHome?: () => void;
   navigation: ReactNode;
   children: ReactNode;
   offline: boolean;
@@ -172,7 +180,7 @@ export function RoomLayout({
     <div className={streamer ? "live" : "lobby"}>
       <header>
         <div className="wrap top">
-          <Brand />
+          <Brand onHome={onHome} />
           <nav>{navigation}</nav>
         </div>
       </header>

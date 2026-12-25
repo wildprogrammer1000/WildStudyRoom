@@ -1,3 +1,4 @@
+import { checkIn } from "./admission.mjs";
 import { test, expect } from "@playwright/test";
 
 test("streamer timer follows real deadlines and restores across reload without affecting the board", async ({
@@ -72,8 +73,7 @@ test("the personal page works before check-in, persists, and never exposes strea
   await expect(page.locator(".pom-start")).toHaveText("일시정지");
   await page.getByRole("link", { name: "스터디카페로" }).click();
   await expect(page.locator(".enter")).toBeEnabled();
-  await page.locator(".desk").nth(20).click();
-  await page.locator(".enter").click();
+  await checkIn(page, 21);
   await page.getByRole("button", { name: "확인", exact: true }).click();
   const before = (await (await page.request.get("/api/room")).json()).active;
   await link.click();

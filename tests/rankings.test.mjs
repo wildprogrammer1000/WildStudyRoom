@@ -90,6 +90,19 @@ test("tied guests with identical labels stay distinct and untracked receipts are
   assert.deepEqual(rankings.read(peers[2], "weekly", now).me, { seconds: 300, rank: 3, gap: 180 });
 });
 
+test("nickname follows the owner, not the four-digit label, and never appears on seats", (t) => {
+  const { profiles, rankings, room, seats } = database(t);
+  const other = makeGuest(12, 1);
+  room(guest, monday, enter);
+  room(other, monday, { ...enter, seat: 2 });
+  profiles.save(guest.key, "새벽공부");
+  const now = monday + minute;
+  const { entries } = rankings.read(other, "daily", now);
+  assert.equal(entries.find(e => !e.mine).nickname, "새벽공부");
+  assert.equal(entries.find(e => e.mine).nickname, undefined);
+  assert.ok(!JSON.stringify(seats(now)).includes("새벽공부"));
+});
+
 test("rank and gap persist beyond each period's visible limit", (t) => {
   const { rankings, room } = database(t);
   for (let i = 0; i <= 30; i++) {

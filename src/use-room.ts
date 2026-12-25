@@ -84,7 +84,7 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
         attempts = 0;
         if (event.type === "room") updateMap(event);
         // Private receipt and inbox details never travel in a broadcast.
-        if (!publicOnly && (initial || event.type === "cheer" || event.self)) void refresh();
+        if (!publicOnly && (initial || event.type !== "room" || event.self)) void refresh();
         initial = false;
       };
       socket.onclose = () => {
@@ -127,7 +127,7 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
   async function change(
     method: "POST" | "PATCH" | "DELETE",
     data: object,
-    path: "/api/room" | "/api/status" = "/api/room",
+    path: "/api/room" | "/api/status" | "/api/nickname" = "/api/room",
   ) {
     writing.current = true;
     setBusy(true);

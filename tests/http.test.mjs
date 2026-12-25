@@ -54,6 +54,42 @@ async function login(t) {
   return { cookie, ...data };
 }
 
+test("HTTP: nickname checks and saves apply the same rules and require a guest", async (t) => {
+  const { cookie } = await login(t);
+  for (const path of ["/api/nickname/check", "/api/nickname"]) {
+    const valid = { nickname: "Study_한글1234" };
+    assert.equal((await call(null, "POST", valid, path)).status, 401);
+    assert.equal((await call(cookie, "POST", valid, path, { origin: "https://other.example" })).status, 403);
+    for (const nickname of [null, 12, "", "A", "123456789012한", "공 백", "공부!", "123", "공부😀",
+      "공\u200b부", "_앞", "뒤_", "중__간", "AdMiN", "운영자", "게스트1234"]) {
+      assert.equal((await call(cookie, "POST", { nickname }, path)).status, 400, String(nickname));
+    }
+    assert.equal((await call(cookie, "POST", valid, path)).status, 200);
+  }
+});
+
+test("HTTP: two successful checks cannot reserve the same normalized nickname twice", async (t) => {
+  const guests = await Promise.all([login(t), login(t)]);
+  const names = ["집중_A".normalize("NFD"), "집중_a"];
+  const write = (i, nickname, check = false) => call(guests[i].cookie, "POST", { nickname },
+    check ? "/api/nickname/check" : "/api/nickname");
+  for (const [i, name] of names.entries()) {
+    assert.equal((await write(i, "기존" + i)).status, 200);
+    assert.equal((await write(i, name, true)).data.available, true);
+    assert.equal((await call(guests[i].cookie)).data.nickname, "기존" + i);
+  }
+  const results = await Promise.all(names.map((name, i) => write(i, name)));
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  const winner = results.findIndex(r => r.status === 200);
+  const loser = 1 - winner;
+  assert.equal(results[winner].data.nickname, names[winner].normalize("NFC"));
+  assert.equal((await call(guests[loser].cookie)).data.nickname, "기존" + loser);
+  assert.equal((await write(loser, names[loser], true)).status, 409);
+  assert.equal((await write(winner, names[loser])).status, 200);
+  assert.equal((await write(winner, "새이름")).status, 200);
+  assert.equal((await write(loser, names[loser])).status, 200);
+});
+
 test("HTTP: only one guest wins a seat; checkout, history and retry are private", async (t) => {
   const guests = await Promise.all([login(t), login(t)]);
   const seat = Array.from({ length: 24 }, (_, i) => 24 - i).find((n) => !guests[0].occupied.includes(n));

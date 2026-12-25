@@ -70,8 +70,8 @@ export function roomEvents(store: Store) {
     scheduleUpdate(now);
   }
 
-  function cheer(recipient: string) {
-    const event: RoomEvent = { type: "cheer" };
+  function notifyGuest(recipient: string, type: "cheer" | "profile") {
+    const event: RoomEvent = { type };
     for (const [client, state] of clients) {
       if (state.guestKey === recipient) send(client, JSON.stringify(event));
     }
@@ -120,7 +120,7 @@ export function roomEvents(store: Store) {
     sockets.close();
   }
 
-  return { upgrade, notify, cheer, timer, close };
+  return { upgrade, notify, notifyGuest, timer, close };
 }
 
 export type RoomEvents = ReturnType<typeof roomEvents>;

@@ -1,3 +1,4 @@
+import { checkIn } from "./admission.mjs";
 import { test, expect } from "@playwright/test";
 import { timeText } from "../src/time.ts";
 
@@ -6,8 +7,7 @@ test("early checkout shows the saved exit time on both tabs, history and the QR 
   context,
 }) => {
   await page.goto("/");
-  await page.locator(".desk").nth(12).click();
-  await page.locator(".enter").click();
+  await checkIn(page, 13);
   const ticket = page.locator(".paper");
   await expect(ticket).toContainText("퇴실 예정");
   const link = await ticket.locator(".receipt-code").getAttribute("href");
@@ -27,7 +27,7 @@ test("early checkout shows the saved exit time on both tabs, history and the QR 
     await expect(view.locator(".paper")).not.toContainText(scheduled);
   }
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "공부 이용 내역" }).click();
+  await page.getByRole("button", { name: "이용내역" }).click();
   await expect(page.locator(".record-date small")).toContainText("– " + actual);
   await page.locator(".record-date").click();
   await expect(ticket).toContainText("퇴실 시간" + actual);

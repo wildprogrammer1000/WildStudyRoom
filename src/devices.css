@@ -1,3 +1,48 @@
+.guest > span + span {
+  max-width: 10em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.guest-profile h2 span {
+  overflow-wrap: anywhere;
+  font-size: min(1.24rem, 5vw);
+}
+.nickname-editor h2 svg {
+  color: var(--accent);
+}
+.nickname-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.nickname-field input {
+  min-width: 0;
+  border: 1.5px solid #dcd9e8;
+  border-radius: 12px;
+  padding: 0 12px;
+  font: inherit;
+  color: inherit;
+  outline-color: var(--accent);
+}
+.nickname-field .secondary {
+  padding: 0 12px;
+  font-size: .92rem;
+  color: var(--accent);
+}
+.nickname-editor #nickname-rules,
+.nickname-editor #nickname-feedback {
+  margin: 8px 0 0;
+  font-size: .875rem;
+}
+.nickname-editor #nickname-feedback {
+  min-height: 1.65em;
+  margin: 4px 0 16px;
+  font-weight: 650;
+}
+#nickname-feedback.warning {
+  color: #a22a49;
+}
 .guest-profile .device-options {
   border: 1px solid var(--line);
   border-radius: 14px;

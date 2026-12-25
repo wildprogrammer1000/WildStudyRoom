@@ -501,13 +501,9 @@ dd {
   border-top: 1.5px dashed #d9d6e8;
   padding-top: 16px;
 }
-.hint,
 .required {
   font-size: 0.93rem;
-  color: #827d99;
   font-weight: 570;
-}
-.required {
   color: #b73c55;
 }
 .accent,
@@ -532,14 +528,6 @@ dd {
 .primary:disabled,
 .secondary:disabled {
   opacity: 0.58;
-}
-.enter {
-  font-size: 1.24rem;
-  min-height: 58px;
-  margin-bottom: 4px;
-}
-.enter svg {
-  width: 22px;
 }
 .remaining {
   padding: 10px 0 0;
@@ -846,9 +834,6 @@ code {
   .summary div:last-child {
     padding-top: 12px;
   }
-  .enter {
-    min-height: 50px;
-  }
   .invite > svg {
     width: 175px;
     height: 175px;
@@ -1057,10 +1042,6 @@ code {
     min-height: 43px;
     font-size: 0.95rem;
   }
-  .enter {
-    min-height: 51px;
-    font-size: 1.1rem;
-  }
   .dialog-content {
     padding: 26px 20px;
   }
@@ -1165,33 +1146,5 @@ code {
   }
   .live .invite > button {
     min-height: 5.8vh;
-  }
-}
-@media (max-width: 690px) {
-  .controls:not(.studying) .summary {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    padding: 12px;
-    gap: 8px;
-  }
-  .controls:not(.studying) .summary div {
-    flex-direction: column;
-    padding: 0;
-    border: 0;
-    justify-content: flex-start;
-    text-align: center;
-  }
-  .controls:not(.studying) .summary dt {
-    font-size: 0.83rem;
-  }
-  .controls:not(.studying) .summary dd {
-    font-size: 0.92rem;
-  }
-  .controls:not(.studying) .summary .hint:not(.full) {
-    font-size: 0;
-  }
-  .controls:not(.studying) .summary .hint:not(.full)::after {
-    font-size: 0.92rem;
-    content: "미선택";
   }
 }

@@ -28,6 +28,6 @@ export type Rankings = {
   end: number;
   now: number;
   count: number;
-  entries: { rank: number; guest: string; seconds: number; mine: boolean }[];
+  entries: { rank: number; guest: string; nickname?: string; seconds: number; mine: boolean }[];
   me: { rank: number | null; seconds: number; gap: number | null };
 };

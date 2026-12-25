@@ -1,3 +1,4 @@
+import { checkIn } from "./admission.mjs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { PNG } from "pngjs";
@@ -57,7 +58,8 @@ test.describe("server-rendered pages without JavaScript", () => {
     expect(kiosk.headers()["content-security-policy"]).toContain("default-src 'self'");
     await expect(page).toHaveTitle("야생 | 온라인 스터디카페");
     await expect(page.locator("h1")).toHaveText("야생 온라인 스터디카페");
-    await expect(page.locator(".desk")).toHaveCount(24);
+    await expect(page.locator(".availability")).toContainText("/ 24석");
+    await expect(page.getByRole("button", { name: "좌석 현황" })).toBeVisible();
     await expect(page.locator(".enter")).toHaveText("입실하기");
     await expect(page.locator(".attendance strong")).toHaveText([/^[\d,]+명$/, /^\d+명$/]);
     for (const file of ["Galmuri11-Bold.woff2", "Pretendard.woff2"]) {
@@ -129,12 +131,12 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
   ]) {
     await page.setViewportSize(size);
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "공부 이용 내역" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "이용내역" })).toBeEnabled();
     await expect(page.locator('a[href^="/live"],a[href^="/streamer"],a[href="/seats"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: /방송 모드|좌석표만 보기/ })).toHaveCount(0);
     await expect(page.locator("nav")).not.toContainText("방송");
     await expect(page.locator(".banner")).toHaveCount(0);
-    await expect(page.locator("main > .kiosk:first-child .title-wrap .expand")).toBeVisible();
+    await expect(page.locator(".lobby-window .expand")).toBeVisible();
   }
 
   // Even a browser with a guest cookie must not request private records in OBS.
@@ -184,16 +186,19 @@ test("seat board, personal message, receipt QR and public record follow one visi
   await expect(board.locator(".desk")).toHaveCount(24);
   await expect.poll(() => frames.length).toBeGreaterThan(0);
   await Promise.all([visitor.goto("/"), page.goto("/")]);
-  await page.locator(".desk").nth(7).click();
-  await page.getByRole("button", { name: "90분" }).click();
-  await page.locator(".enter").click();
+  await visitor.getByRole("button", { name: "좌석 현황" }).click();
+  await checkIn(page, 8, "90분");
   await expect(board.locator(".desk.taken time")).toHaveText(/^.*\d\d:\d\d$/, { timeout: 2500 });
   await expect(page.locator(".desk.chosen time")).toHaveCount(1);
   const link = await page.locator(".receipt-code").getAttribute("href");
   expect(link.startsWith(baseURL + "/verify/")).toBe(true);
   await page.evaluate(() => document.fonts.ready);
+  // The ticket feeds out in steps; two stable frames can still be mid-animation.
+  await page.locator(".issuing .paper").evaluate((paper) =>
+    Promise.all(paper.getAnimations().map((animation) => animation.finished)),
+  );
   expect(decode(await page.locator(".receipt-code").screenshot())).toBe(link);
-  expect(decode(await downloadPng(page, "이미지 저장"))).toBe(link);
+  expect(decode(await downloadPng(page, "티켓 저장"))).toBe(link);
   await page.getByRole("button", { name: "확인", exact: true }).click();
   await viewer.goto(link);
   await expect(viewer.locator(".verify-heading span")).toHaveText("이용 중");
@@ -232,8 +237,7 @@ test("device QR and saved backup QR open the same guest once, without silent log
   const errors = watchClient(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.locator(".desk").nth(4).click();
-  await page.locator(".enter").click();
+  await checkIn(page, 5);
   await page.getByRole("button", { name: "확인", exact: true }).click();
   for (const recovery of [false, true]) {
     await page.locator(".guest").click();
@@ -319,10 +323,14 @@ test("study and rest clocks sync across tabs, persist and match the final ticket
 }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
-  await page.locator(".desk").nth(6).click();
-  await page.locator(".enter").click();
+  await checkIn(page, 7);
   const link = await page.locator(".receipt-code").getAttribute("href");
-  await expect(page.locator(".study-chart")).toHaveCount(0);
+  const live = page.getByRole("dialog", { name: "스터디 티켓" });
+  await expect(live.locator(".study-slice strong").first()).not.toHaveText("00:00:00");
+  await expect(live.locator(".study-slice strong").last()).toHaveText("00:00:00");
+  const viewer = await context.newPage();
+  await viewer.goto(link);
+  await expect(viewer.locator(".study-chart")).toContainText("순공시간");
   await page.keyboard.press("Escape");
   const toggle = page.locator(".study-modes").getByRole("button");
   const study = page.locator(".study-modes .study strong");
@@ -337,6 +345,15 @@ test("study and rest clocks sync across tabs, persist and match the final ticket
   await toggle.click();
   await expect(otherToggle).toHaveAccessibleName("공부모드 전환");
   const frozen = await study.textContent();
+  await page.getByRole("button", { name: "스터디 티켓", exact: true }).click();
+  for (const view of [page, viewer]) {
+    const clocks = view.locator(".study-slice strong");
+    await expect(clocks.last()).not.toHaveText("00:00:00");
+    await expect(clocks.first()).toHaveText(frozen);
+  }
+  const restTime = await live.locator(".study-slice strong").last().textContent();
+  await expect(live.locator(".study-slice strong").last()).not.toHaveText(restTime);
+  await expect(live.locator(".study-slice strong").first()).toHaveText(frozen);
   await page.reload();
   await expect(toggle).toHaveAccessibleName("공부모드 전환");
   await expect(rest).not.toHaveText("00:00:00");
@@ -361,12 +378,15 @@ test("study and rest clocks sync across tabs, persist and match the final ticket
   await expect(chart.locator("small")).toHaveText([percent + "%", 100 - percent + "%"]);
   await expect(chart.locator(".study-pie")).toHaveCSS("background-image", /conic-gradient/);
   const result = await chart.textContent();
-  const png = await downloadPng(page, "이미지 저장");
+  await expect(viewer.locator(".verify-heading")).toContainText("이용 완료");
+  await expect(viewer.locator(".study-chart")).toHaveText(result);
+  await viewer.close();
+  const png = await downloadPng(page, "티켓 저장");
   expect(decode(png)).toBe(link);
   const { data } = PNG.sync.read(png);
   for (const color of ["7054e9ff", "ffb34eff"]) expect(data.includes(Buffer.from(color, "hex"))).toBe(true);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "공부 이용 내역" }).click();
+  await page.getByRole("button", { name: "이용내역" }).click();
   await expect(page.locator(".stats")).toContainText("누적 순공시간");
   await page.locator(".record-date").click();
   await expect(chart).toHaveText(result);
@@ -383,24 +403,32 @@ test("study and rest clocks sync across tabs, persist and match the final ticket
 test("VIP seats issue a gold receipt with a scannable PNG and matching history", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
+  await page.locator(".enter").click();
+  await page.getByRole("button", { name: "1시간", exact: true }).click();
   const seats = page.locator(".desk.vip");
   await expect(seats).toHaveText(["01", "02", "03"]);
   await page.locator(".desk").nth(3).click();
-  await expect(page.locator(".enter")).toHaveText("입실하기");
+  await expect(page.locator(".seat-actions")).toContainText("04번");
   await seats.first().click();
-  await expect(page.locator(".enter")).toHaveText("입실하기");
-  await page.locator(".enter").click();
+  await expect(page.locator(".seat-actions")).toContainText("VIP석 01번");
+  await page.getByRole("button", { name: "선택 완료" }).click();
+  await expect(page.locator(".seat-preview")).toContainText("VIP석 01번");
+  await page.getByRole("button", { name: "입실하기" }).click();
   const paper = page.locator(".gold .paper");
   await expect(paper).toContainText("온라인 스터디카페");
   await expect(paper).toContainText("VIP석 01번");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator(".issuing .dialog-actions")).toBeInViewport({ ratio: 1 });
+  expect(await paper.locator(".study-chart").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const url = await paper.locator(".receipt-code").getAttribute("href");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "퇴실하기" }).click();
   await page.locator("dialog").getByText("퇴실하기").click();
   await expect(paper).toContainText("오늘의 공부");
-  expect(decode(await downloadPng(page, "이미지 저장"))).toBe(url);
+  expect(decode(await downloadPng(page, "티켓 저장"))).toBe(url);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "공부 이용 내역" }).click();
+  await page.getByRole("button", { name: "이용내역" }).click();
   await page.locator(".history-list button").filter({ hasText: "VIP석" }).click();
   await expect(paper.locator(".edition-label")).toHaveText("VIP석");
   await page.goto(url);

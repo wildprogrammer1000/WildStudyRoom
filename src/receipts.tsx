@@ -46,16 +46,44 @@ export function Modal({
   );
 }
 
+// A soft paper-feed sound, only for a newly issued ticket. Audio is optional.
+export function playTicketFeed() {
+  let audio: AudioContext | undefined;
+  try {
+    const context = new AudioContext();
+    audio = context;
+    const paper = context.createBuffer(1, Math.floor(context.sampleRate * 0.46), context.sampleRate);
+    const samples = paper.getChannelData(0);
+    let noise = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / context.sampleRate;
+      noise = 0.72 * noise + 0.28 * (Math.random() * 2 - 1);
+      const roller = Math.exp(-120 * (t % 0.032));
+      samples[i] = noise * (0.028 + 0.12 * roller) * Math.min(1, (0.46 - t) * 30);
+    }
+    const source = context.createBufferSource();
+    source.buffer = paper;
+    source.connect(context.destination);
+    // Close even if autoplay policy leaves the context suspended.
+    window.setTimeout(() => void context.close().catch(() => {}), 800);
+    source.start();
+  } catch {
+    void audio?.close().catch(() => {});
+  }
+}
+
 export function Ticket({
   receipt,
   now,
   close,
   back,
+  issuing = false,
 }: {
   receipt: Receipt;
   now: number;
   close: () => void;
   back?: () => void;
+  issuing?: boolean;
 }) {
   const [error, setError] = useState("");
   const { ticket: code, fields, summary, gold, subtitle, editionLabel } = ticketData(receipt, now);
@@ -75,7 +103,11 @@ export function Ticket({
     }
   }
   return (
-    <Modal kind={gold ? "ticket-dialog gold" : "ticket-dialog"} label="공부 영수증" close={close}>
+    <Modal
+      kind={`ticket-dialog${gold ? " gold" : ""}${issuing ? " issuing" : ""}`}
+      label="스터디 티켓"
+      close={close}
+    >
       {back && (
         <button className="back" onClick={back} aria-label="목록으로">
           <ArrowLeft size={21} />
@@ -101,7 +133,7 @@ export function Ticket({
             href={url}
             target="_blank"
             rel="noreferrer"
-            aria-label="공부 기록 확인 (새 창)"
+            aria-label="스터디 티켓 확인 (새 창)"
           >
             <QRCodeSVG
               value={url}
@@ -113,7 +145,7 @@ export function Ticket({
             />
           </a>
           <div>
-            <strong>공부 기록 확인</strong>
+            <strong>스터디 티켓 확인</strong>
             <code>NO. {code}</code>
             <button className="copy-verification" onClick={copyUrl} aria-live="polite">
               {copied ? (
@@ -129,7 +161,7 @@ export function Ticket({
           </div>
         </div>
       </div>
-      <p className="public-note">QR과 링크로는 이 영수증 한 장만 볼 수 있어요.</p>
+      <p className="public-note">QR과 링크로는 이 티켓 한 장만 볼 수 있어요.</p>
       {error && <p role="alert">{error}</p>}
       <div className="dialog-actions">
         <button
@@ -141,7 +173,7 @@ export function Ticket({
           }
         >
           <Download size={18} />
-          이미지 저장
+          티켓 저장
         </button>
         <button className="primary" onClick={close}>
           확인
@@ -196,9 +228,9 @@ export function History({
     page.totalMs +
       (active && active.restStartedAt == null ? Math.max(0, Math.min(now, active.endsAt) - page.now) : 0);
   return (
-    <Modal kind="history" label="공부 이용 내역" close={close}>
+    <Modal kind="history" label="이용내역" close={close}>
       <h2>
-        <ReceiptText />공부 이용 내역
+        <ReceiptText />이용내역
       </h2>
       {failure ? (
         <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>
@@ -213,13 +245,13 @@ export function History({
               누적 순공시간<strong>{elapsed(total ?? 0)}</strong>
             </div>
             <div>
-              모은 영수증<strong>{page.count}장</strong>
+              모은 티켓<strong>{page.count}장</strong>
             </div>
           </div>
           {!page.count ? (
             <div className="empty">
               <img src="/favicon.svg" width="64" alt="" />
-              <h3>첫 영수증을 모아 보세요</h3>
+              <h3>첫 스터디 티켓을 모아 보세요</h3>
               <p>좌석을 고르고 입실하면 여기에 기록이 쌓여요.</p>
             </div>
           ) : (

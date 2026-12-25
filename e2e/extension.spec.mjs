@@ -1,3 +1,4 @@
+import { checkIn } from "./admission.mjs";
 import { test, expect } from "@playwright/test";
 import { timeText } from "../src/time.ts";
 
@@ -8,8 +9,7 @@ test("extension previews, then syncs one visit to another tab, the broadcast and
   context,
 }) => {
   await page.goto("/");
-  await page.locator(".desk").nth(15).click();
-  await page.locator(".enter").click();
+  await checkIn(page, 16);
   const link = await page.locator(".paper .receipt-code").getAttribute("href");
   const { active } = await (await page.request.get("/api/room")).json();
   const [other, broadcast, verified] = await Promise.all([
@@ -18,12 +18,12 @@ test("extension previews, then syncs one visit to another tab, the broadcast and
     context.newPage(),
   ]);
   await Promise.all([other.goto("/"), broadcast.goto("/live/seats"), verified.goto(link)]);
-  await expect(verified.locator(".verify-time strong")).not.toHaveText("--:--:--");
+  await expect(verified.locator(".study-chart")).toContainText("총 이용");
   await expect(broadcast.locator(".desk").nth(15).locator("time")).toHaveAttribute(
     "datetime",
     new Date(active.endsAt).toISOString(),
   );
-  await button(other, "영수증").click();
+  await button(other, "스터디 티켓").click();
   await expect(other.locator(".paper")).toContainText("이용권1시간");
   await page.keyboard.press("Escape");
   const trigger = button(page, "시간 연장");
@@ -90,7 +90,7 @@ test("extension previews, then syncs one visit to another tab, the broadcast and
   await expect(page.locator(".paper")).toContainText("순공시간");
   await expect(verified.locator(".verify-heading")).toContainText("이용 완료");
   await page.keyboard.press("Escape");
-  await button(page, "공부 이용 내역").click();
+  await button(page, "이용내역").click();
   await expect(page.locator(".record-date")).toHaveCount(1);
   await page.locator(".record-date").click();
   await expect(page.locator(".receipt-code")).toHaveAttribute("href", link);

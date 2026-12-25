@@ -1,8 +1,19 @@
 import { expect, test } from "@playwright/test";
 
-test("rain is opt-in, loops one selection, and follows the student to the timer", async ({ page }) => {
+const playbackKey = "wild-studyroom:rain-playback";
+
+test.use({ launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] } });
+
+test("rain follows the student to the timer, resumes on reload and respects a saved pause", async ({
+  page,
+}) => {
   // Observe the real audio graph without substituting a mock decoder or player.
   await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when, offset, ...args) {
+      if (this.loop) window.startOffset = offset;
+      return start.call(this, when, offset, ...args);
+    };
     const connect = AudioBufferSourceNode.prototype.connect;
     AudioBufferSourceNode.prototype.connect = function (destination, ...args) {
       if (this.context instanceof AudioContext) window.rain = { source: this, level: destination };
@@ -74,11 +85,51 @@ test("rain is opt-in, loops one selection, and follows the student to the timer"
   await page.getByRole("link", { name: "스터디카페로" }).click();
   await expect(page.locator(".enter")).toBeEnabled();
   await expect.poll(state).toBe("running");
+  const clock = () => page.evaluate(() => window.rain.source.context.currentTime);
+  const before = await clock();
+  await expect.poll(clock).toBeGreaterThan(before + 0.35);
+  const beforeReload = await clock();
   await page.reload();
-  await expect(page.locator(".enter")).toBeEnabled();
-  expect(await state()).toBeUndefined();
+  await expect(open).toHaveAccessibleName(/빗소리 3 재생 중/);
+  expect(await state()).toBe("running");
+  const offset = await page.evaluate(() => window.startOffset);
+  expect(offset).toBeGreaterThan(0.3);
+  expect(offset).toBeLessThan(beforeReload + 1);
+  expect(await page.evaluate(() => window.rain.level.gain.value)).toBeCloseTo(0.59);
   await open.click();
   await expect(slider).toHaveValue("59");
+  await list.getByRole("button", { name: "빗소리 3 일시정지" }).click();
+  await expect.poll(state).toBe("suspended");
+  const paused = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), playbackKey);
+  expect(paused.playing).toBe(false);
+  expect(paused.position).toBeGreaterThanOrEqual(offset);
+  const count = downloads.length;
+  await page.reload();
+  await open.click();
+  await expect(list.locator(".selected")).toHaveAccessibleName("빗소리 3 재생");
+  expect(downloads).toHaveLength(count);
+  expect(await state()).toBeUndefined();
+  await list.locator(".selected").click();
+  await expect.poll(state).toBe("running");
+  expect(await page.evaluate(() => window.startOffset)).toBeCloseTo(paused.position, 4);
+});
+
+test("a second tab does not double the audio; explicit playback moves it to that tab", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.locator(".noise-button").click();
+  await page.getByRole("button", { name: "빗소리 2 재생" }).click();
+  await expect(page.locator(".noise-button")).toHaveClass(/sounding/);
+  const other = await context.newPage();
+  await other.goto("/pomodoro");
+  await other.locator(".noise-button").click();
+  await expect(other.locator(".rain-track.selected")).toHaveAccessibleName("빗소리 2 재생");
+  await other.getByRole("button", { name: "빗소리 1 재생" }).click();
+  await expect(other.locator(".noise-button")).toHaveClass(/sounding/);
+  await expect(page.locator(".noise-button")).not.toHaveClass(/sounding/);
+  await other.close();
 });
 
 test("a failed audio load allows retry without a reload", async ({ page }) => {
@@ -90,4 +141,53 @@ test("a failed audio load allows retry without a reload", async ({ page }) => {
   await expect(page.locator(".noise-dialog").getByRole("alert")).toBeVisible();
   await play.click();
   await expect(page.getByRole("button", { name: "빗소리 1 일시정지" })).toBeVisible();
+});
+
+test("a new visit restores the last position, but broadcast screens never load the track", async ({
+  page,
+  context,
+}) => {
+  const downloads = [];
+  context.on("request", (request) => {
+    if (request.url().includes("/sounds/")) downloads.push(request.url());
+  });
+  await page.goto("/");
+  await page.evaluate(
+    (key) => localStorage.setItem(key, JSON.stringify({ id: "forest", position: 17.5, playing: true })),
+    playbackKey,
+  );
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto("/live");
+  await expect(reopened.locator(".desk")).toHaveCount(24);
+  expect(downloads).toHaveLength(0);
+  await reopened.goto("/pomodoro");
+  await expect(reopened.locator(".noise-button")).toHaveAccessibleName(/빗소리 3 재생 중/);
+  await reopened.locator(".noise-button").click();
+  await reopened.getByRole("button", { name: "빗소리 3 일시정지" }).click();
+  const latest = await reopened.evaluate((key) => JSON.parse(localStorage.getItem(key)), playbackKey);
+  expect(latest.position).toBeGreaterThanOrEqual(17.5);
+  expect(latest.playing).toBe(false);
+  await reopened.close();
+});
+
+test("invalid playback data stays silent and unavailable storage does not block manual audio", async ({
+  page,
+}) => {
+  const downloads = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/sounds/")) downloads.push(request.url());
+  });
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, JSON.stringify({ id: "forest", position: -3, playing: true }));
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Full", "QuotaExceededError");
+    };
+  }, playbackKey);
+  await page.goto("/");
+  await page.locator(".noise-button").click();
+  await expect(page.locator(".rain-track.selected")).toHaveCount(0);
+  expect(downloads).toHaveLength(0);
+  await page.getByRole("button", { name: "빗소리 1 재생" }).click();
+  await expect(page.locator(".noise-button")).toHaveClass(/sounding/);
 });
