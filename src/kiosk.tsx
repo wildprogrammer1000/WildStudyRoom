@@ -1,18 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, DoorOpen, Heart, MessageCircle, Pencil, ReceiptText } from "lucide-react";
+import { ChevronDown, ClockPlus, DoorOpen, Heart, MessageCircle, Pencil, ReceiptText } from "lucide-react";
 import { Digits, RoomLayout, SeatMap } from "./room-layout";
-import { CAPACITY, DURATIONS, type Receipt, type SeatInfo, type SeatSnapshot } from "../lib/room";
+import {
+  CAPACITY,
+  DURATIONS,
+  MAX_VISIT_MINUTES,
+  type Receipt,
+  type SeatInfo,
+  type SeatSnapshot,
+} from "../lib/room";
 import { Pixel } from "./art";
 import { countdown, duration, pad, timeText } from "./time";
 import { History, Modal, Ticket } from "./receipts";
 import { request, useRoom } from "./use-room";
 import { GuestProfile } from "./devices";
 import { SeatMenu, Inbox } from "./seat-actions";
+import { SeatExtension } from "./seat-extension";
 import { StatusEditor } from "./status-editor";
 
-type Popup = "history" | "guest" | "leave" | "inbox" | "status" | Receipt;
+type Popup = "history" | "guest" | "leave" | "inbox" | "status" | "extend" | Receipt;
 export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const { room, seats: occupants, now, offline, busy, refresh, change } = useRoom(false, initial);
   const [target, setTarget] = useState<SeatInfo>();
@@ -23,6 +31,8 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const [message, setMessage] = useState("");
   const [showSeatHint, setShowSeatHint] = useState(false);
   const active = room?.active;
+  const remaining = active ? active.endsAt - now : 0;
+  const canExtend = active && remaining > 0 && active.minutes < MAX_VISIT_MINUTES;
   const myStatus = active && occupants?.find((info) => info.seat === active.seat)?.status;
   const currentTarget = target && occupants?.find((info) => info.visit === target.visit);
   const last = useRef<Receipt | null>(null);
@@ -37,6 +47,10 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
     }
     lastCheer.current = newest;
     const previous = last.current;
+    // Discard a preview if another device changes the visit or its deadline.
+    if (previous && (previous.id !== room.active?.id || previous.endsAt !== room.active.endsAt)) {
+      setPopup((p) => (p === "extend" ? undefined : p));
+    }
     if (previous && previous.id !== room.active?.id) {
       setPopup((p) => (p === "status" ? undefined : p));
     }
@@ -109,6 +123,24 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
       );
     }
   }
+  async function extend(minutes: number) {
+    if (!canExtend || busy || offline) return;
+    try {
+      const result = await change("PATCH", { id: active.id, expectedEndsAt: active.endsAt, minutes });
+      if (result.active) {
+        const until = timeText(result.active.endsAt, active.startedAt);
+        setMessage(`${duration(minutes)} 연장했어요. 퇴실 예정: ${until}`);
+      }
+    } catch (e) {
+      setMessage(
+        e instanceof TypeError || e instanceof DOMException
+          ? "연장 여부를 확인 중이에요. 퇴실 예정 시간을 확인해 주세요."
+          : (e as Error).message,
+      );
+    } finally {
+      setPopup((p) => (p === "extend" ? undefined : p));
+    }
+  }
   async function leave(receipt: Receipt) {
     try {
       const state = await change("DELETE", { id: receipt.id });
@@ -124,8 +156,6 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   return (
     <>
       <RoomLayout
-        now={now}
-        count={occupants?.length}
         offline={offline}
         refresh={refresh}
         navigation={
@@ -168,7 +198,10 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
           locked={busy || offline || !room}
         />
         {active ? (
-          <aside className="panel controls studying">
+          <aside
+            className="panel controls studying"
+            data-urgency={remaining <= 60_000 ? "critical" : remaining <= 10 * 60_000 ? "soon" : undefined}
+          >
             <div className="study-head">
               <h2>
                 <Pixel name="clock" />
@@ -187,7 +220,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
             </div>
             <div className="remaining">
               <p>남은 시간</p>
-              <Digits text={countdown(active.endsAt - now)} />
+              <Digits text={countdown(remaining)} />
               <progress max={active.minutes * 60000} value={Math.max(0, now - active.startedAt)} />
             </div>
             <dl className="summary">
@@ -204,6 +237,28 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
                 <dd>{timeText(active.endsAt, active.startedAt)}</dd>
               </div>
             </dl>
+            {canExtend ? (
+              <div className="extension">
+                {remaining <= 5 * 60_000 && (
+                  <p role="status">곧 이용 시간이 종료돼요. 더 공부하시겠어요?</p>
+                )}
+                <button
+                  className="secondary extend-open"
+                  aria-haspopup="dialog"
+                  disabled={busy || offline}
+                  onClick={() => setPopup("extend")}
+                >
+                  <ClockPlus size={18} />
+                  시간 연장
+                </button>
+              </div>
+            ) : (
+              <p className="extension-limit" role="status">
+                {remaining <= 0
+                  ? "이용 시간이 끝났어요. 퇴실 기록을 확인 중이에요."
+                  : "최대 이용 시간인 12시간까지 연장했어요."}
+              </p>
+            )}
             <button
               className="status-edit"
               aria-label="공부 상태 설정"
@@ -283,6 +338,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         />
       )}
       {popup === "inbox" && active && <Inbox cheers={room.cheers} close={close} />}
+      {popup === "extend" && canExtend && (
+        <SeatExtension receipt={active} busy={busy} offline={offline} close={close} extend={extend} />
+      )}
       {popup === "status" && active && (
         <StatusEditor
           key={active.id}
@@ -310,7 +368,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
           </div>
         </Modal>
       )}
-      {typeof popup === "object" && <Ticket receipt={popup} now={now} close={close} />}
+      {typeof popup === "object" && (
+        <Ticket receipt={active?.id === popup.id ? active : popup} now={now} close={close} />
+      )}
     </>
   );
 }

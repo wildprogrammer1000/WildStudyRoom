@@ -123,6 +123,8 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
     await expect(page.locator('a[href^="/live"],a[href^="/streamer"],a[href="/seats"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: /방송 모드|좌석표만 보기/ })).toHaveCount(0);
     await expect(page.locator("nav")).not.toContainText("방송");
+    await expect(page.locator(".banner")).toHaveCount(0);
+    await expect(page.locator("main > .kiosk:first-child .title-wrap .expand")).toBeVisible();
   }
 
   // Even a browser with a guest cookie must not request private records in OBS.
@@ -134,6 +136,11 @@ test("streamer controls are separate from desktop and mobile guest navigation", 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/live");
   await expect(page.locator(".guest,.inbox,.controls")).toHaveCount(0);
+  const fullscreen = page.locator(".title-wrap .expand");
+  await fullscreen.click();
+  await expect(fullscreen).toHaveAccessibleName("전체 화면 종료");
+  await fullscreen.click();
+  await expect(fullscreen).toHaveAccessibleName("전체 화면");
   const switchView = page.getByRole("link", { name: "좌석표만 보기" });
   await expect(switchView).toHaveAttribute("href", "/live/seats");
   expect(decode(await page.locator(".invite > svg").screenshot())).toBe(baseURL + "/");

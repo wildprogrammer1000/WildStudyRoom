@@ -1,11 +1,16 @@
 export const CAPACITY = 24;
 export const DURATIONS = [30, 60, 90, 120, 180, 240] as const;
+export const EXTENSION_MINUTES = [30, 60, 120] as const;
+export const MAX_VISIT_MINUTES = 12 * 60;
 export const HISTORY_PAGE_SIZE = 20;
 
 export type Receipt = {
   id: string;
   seat: number;
+  /** Total booked time, including extensions. */
   minutes: number;
+  extendedMinutes: number;
+  extensionCount: number;
   startedAt: number;
   endsAt: number;
   /** Null for both active sessions and sessions that ran to their scheduled end. */

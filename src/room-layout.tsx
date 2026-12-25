@@ -1,11 +1,10 @@
 import { Brand } from "./brand";
 import type { ReactNode } from "react";
-import { CalendarDays, Check, DoorOpen } from "lucide-react";
+import { Check, DoorOpen } from "lucide-react";
 import { CAPACITY, type SeatInfo } from "../lib/room";
 import { Pixel } from "./art";
 import { FullscreenButton } from "./fullscreen";
-import { Pomodoro } from "./pomodoro";
-import { clock, dateText, pad, timeText } from "./time";
+import { pad, timeText } from "./time";
 
 const seats = Array.from({ length: CAPACITY }, (_, i) => i + 1);
 
@@ -21,34 +20,6 @@ export function Digits({ text }: { text: string }) {
   );
 }
 
-function Banner({ now, count, streamer }: { now: number; count?: number; streamer: boolean }) {
-  const clockContent = (
-    <>
-      <div className="date">
-        <CalendarDays size={17} />
-        {dateText(now, true)}
-      </div>
-      <Digits text={clock(now)} />
-      <div className="people">
-        <i />
-        {count == null ? (
-          "좌석 확인 중"
-        ) : (
-          <span>
-            현재 <b>{count}명</b>이 공부 중이에요
-          </span>
-        )}
-      </div>
-    </>
-  );
-  return (
-    <section className="banner" aria-label="스터디카페 시계">
-      {streamer ? <Pomodoro view="banner">{clockContent}</Pomodoro> : clockContent}
-      <FullscreenButton />
-    </section>
-  );
-}
-
 export function SeatMap({
   occupied,
   selected,
@@ -58,6 +29,7 @@ export function SeatMap({
   onVisit,
   onSelect,
   locked,
+  standalone = false,
 }: {
   occupied?: SeatInfo[];
   now: number;
@@ -67,6 +39,7 @@ export function SeatMap({
   selected?: number;
   onSelect?: (seat: number) => void;
   locked: boolean;
+  standalone?: boolean;
 }) {
   return (
     <section className="panel map" aria-label="좌석 현황">
@@ -79,6 +52,7 @@ export function SeatMap({
           <span className="count">
             {occupied ? CAPACITY - occupied.length : "–"} / {CAPACITY}석 남음
           </span>
+          {!standalone && <FullscreenButton />}
         </div>
         <div className="legend">
           <span>
@@ -167,16 +141,12 @@ export function RoomLayout({
   streamer = false,
   navigation,
   children,
-  now,
-  count,
   offline,
   refresh,
 }: {
   streamer?: boolean;
   navigation: ReactNode;
   children: ReactNode;
-  now: number;
-  count?: number;
   offline: boolean;
   refresh: () => void;
 }) {
@@ -189,7 +159,6 @@ export function RoomLayout({
         </div>
       </header>
       <main className="wrap">
-        <Banner now={now} count={count} streamer={streamer} />
         {offline && (
           <div className="offline" role="alert">
             서버 연결이 끊겼어요. 좌석 현황을 다시 확인해 주세요.<button onClick={refresh}>새로고침</button>

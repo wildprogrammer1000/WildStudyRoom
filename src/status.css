@@ -149,12 +149,6 @@
   :is(.lobby, .live) .with-status .desk > span {
     height: 43px;
   }
-  .studying {
-    gap: 13px;
-  }
-  .studying .remaining {
-    padding-top: 0;
-  }
 }
 @media (max-width: 520px) {
   :is(.lobby, .live) .with-status {
@@ -180,14 +174,6 @@
   }
   .live:has(.with-status) main.wrap {
     padding-block: 2vh;
-  }
-  .live:has(.with-status) .banner {
-    height: max(150px, 21vh);
-  }
-  .live .kiosk:has(.with-status) {
-    height: max(416px, 63vh);
-    min-height: 0;
-    margin-top: 2vh;
   }
   .live .map:has(.with-status) {
     padding-block: 1.7vh;

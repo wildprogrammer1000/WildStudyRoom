@@ -7,6 +7,8 @@ import { isValidStatus, normalizeStatus, STATUS_LIMIT } from "../lib/study-statu
 import {
   CAPACITY,
   DURATIONS,
+  EXTENSION_MINUTES,
+  MAX_VISIT_MINUTES,
   HISTORY_PAGE_SIZE,
   type HistoryPage,
   type Receipt,
@@ -17,12 +19,60 @@ import {
 export type Guest = { key: string; number: string };
 export type Change =
   | { kind: "enter"; seat: number; minutes: number }
+  | { kind: "extend"; id: string; minutes: number; expectedEndsAt: number }
   | { kind: "leave"; id: string }
   | { kind: "status"; id: string; message: string };
 
 const receiptFields = `
-  id, seat, minutes, started_at AS startedAt, ends_at AS endsAt,
+  id, seat, minutes, extended_minutes AS extendedMinutes, extension_count AS extensionCount,
+  started_at AS startedAt, ends_at AS endsAt,
   NULLIF(closed_at, ends_at) AS leftAt`;
+
+// The original CHECK restricted the entire visit to a single admission duration.
+// Rebuild it atomically, retaining receipt IDs referenced by cheers and statuses.
+function ensureReceipts(db: DatabaseSync) {
+  db.exec("PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE");
+  try {
+    const columns = db.prepare("PRAGMA table_info(receipts)").all();
+    if (!columns.some((column) => column.name === "extended_minutes")) {
+      db.exec(`
+        CREATE TABLE receipts_next (
+          id TEXT PRIMARY KEY,
+          guest_key TEXT NOT NULL,
+          seat INTEGER NOT NULL CHECK (seat BETWEEN 1 AND ${CAPACITY}),
+          minutes INTEGER NOT NULL CHECK (minutes <= ${MAX_VISIT_MINUTES}),
+          started_at INTEGER NOT NULL,
+          ends_at INTEGER NOT NULL CHECK (ends_at = started_at + minutes * 60000),
+          closed_at INTEGER CHECK (closed_at IS NULL OR closed_at BETWEEN started_at AND ends_at),
+          extended_minutes INTEGER NOT NULL DEFAULT 0 CHECK (extended_minutes % 30 = 0),
+          extension_count INTEGER NOT NULL DEFAULT 0 CHECK (extension_count >= 0),
+          CHECK (minutes - extended_minutes IN (${DURATIONS.join(", ")})),
+          CHECK (extended_minutes BETWEEN extension_count * 30 AND extension_count * 120)
+        ) STRICT;
+      `);
+      if (columns.length) {
+        db.exec(`
+          INSERT INTO receipts_next(id, guest_key, seat, minutes, started_at, ends_at, closed_at)
+          SELECT id, guest_key, seat, minutes, started_at, ends_at, closed_at FROM receipts;
+          DROP TABLE receipts;
+        `);
+      }
+      db.exec("ALTER TABLE receipts_next RENAME TO receipts");
+      if (db.prepare("PRAGMA foreign_key_check").get()) throw new Error("Invalid receipt reference");
+    }
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS open_seat ON receipts(seat) WHERE closed_at IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS open_guest ON receipts(guest_key) WHERE closed_at IS NULL;
+      CREATE INDEX IF NOT EXISTS guest_history ON receipts(guest_key, started_at, id);
+      COMMIT;
+    `);
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
+}
 
 export function openStore(path: string) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -36,18 +86,9 @@ export function openStore(path: string) {
       build_id TEXT NOT NULL CHECK (length(build_id) > 0),
       activated_at INTEGER NOT NULL
     ) STRICT;
-    CREATE TABLE IF NOT EXISTS receipts (
-      id TEXT PRIMARY KEY,
-      guest_key TEXT NOT NULL,
-      seat INTEGER NOT NULL CHECK (seat BETWEEN 1 AND ${CAPACITY}),
-      minutes INTEGER NOT NULL CHECK (minutes IN (${DURATIONS.join(", ")})),
-      started_at INTEGER NOT NULL,
-      ends_at INTEGER NOT NULL CHECK (ends_at = started_at + minutes * 60000),
-      closed_at INTEGER CHECK (closed_at IS NULL OR closed_at BETWEEN started_at AND ends_at)
-    ) STRICT;
-    CREATE UNIQUE INDEX IF NOT EXISTS open_seat ON receipts(seat) WHERE closed_at IS NULL;
-    CREATE UNIQUE INDEX IF NOT EXISTS open_guest ON receipts(guest_key) WHERE closed_at IS NULL;
-    CREATE INDEX IF NOT EXISTS guest_history ON receipts(guest_key, started_at, id);
+  `);
+  ensureReceipts(db);
+  db.exec(`
     CREATE TABLE IF NOT EXISTS study_statuses (
       receipt_id TEXT PRIMARY KEY REFERENCES receipts(id),
       message TEXT NOT NULL,
@@ -72,6 +113,15 @@ export function openStore(path: string) {
   const enter = db.prepare(`
     INSERT INTO receipts(id, guest_key, seat, minutes, started_at, ends_at)
     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+  `);
+  // Compare with the time shown at confirmation: repeated or stale requests
+  // must not book a second extension, even across linked devices.
+  const extend = db.prepare(`
+    UPDATE receipts
+    SET minutes = minutes + $minutes, ends_at = ends_at + $minutes * 60000,
+        extended_minutes = extended_minutes + $minutes, extension_count = extension_count + 1
+    WHERE id = $id AND guest_key = $guest AND closed_at IS NULL
+      AND ends_at > $now AND ends_at = $expected AND minutes + $minutes <= ${MAX_VISIT_MINUTES}
   `);
   const leave = db.prepare(`
     UPDATE receipts SET closed_at = MAX(started_at, ?)
@@ -150,6 +200,9 @@ export function openStore(path: string) {
     change?: Change,
   ): RoomState | { error: string; status?: number } {
     if (!change) return readRoom(guest, now);
+    if (change.kind === "extend" && !EXTENSION_MINUTES.some((m) => m === change.minutes)) {
+      return { status: 400, error: "연장 시간을 확인해 주세요." };
+    }
     if (change.kind === "status" && !isValidStatus(change.message)) {
       return { status: 400, error: `공부 상태를 한 줄로 ${STATUS_LIMIT}자 이내로 입력해 주세요.` };
     }
@@ -169,6 +222,14 @@ export function openStore(path: string) {
           now,
           now + change.minutes * 60_000,
         ).changes;
+      } else if (change.kind === "extend") {
+        changed = extend.run({
+          $minutes: change.minutes,
+          $id: change.id,
+          $guest: guest.key,
+          $now: now,
+          $expected: change.expectedEndsAt,
+        }).changes;
       } else if (change.kind === "status") {
         // Match both owner and visit, even when a previous seat has been reused.
         const owner = statusOwner.get(change.id, guest.key, now);
@@ -198,7 +259,16 @@ export function openStore(path: string) {
       db.exec("COMMIT");
       if (checkedOut) return { ...state, checkedOut };
       if (changed) return state;
-      if (change.kind === "leave") return { error: "이미 종료된 이용 기록이에요." };
+      if (change.kind === "extend" && state.active?.id === change.id) {
+        return {
+          error:
+            state.active.endsAt !== change.expectedEndsAt
+              ? "퇴실 예정 시간이 변경됐어요. 다시 확인해 주세요."
+              : "입실 후 최대 12시간까지 이용할 수 있어요.",
+        };
+      }
+      if (change.kind === "extend" || change.kind === "leave")
+        return { error: "이미 종료된 이용 기록이에요." };
       return {
         error: state.active
           ? "이미 이용 중인 좌석이 있어요."

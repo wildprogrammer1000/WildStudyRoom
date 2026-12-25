@@ -8,7 +8,8 @@ test("streamer timer follows real deadlines and restores across reload without a
   const at = (seconds) => page.clock.setFixedTime(new Date(t + seconds * 1000));
   await at(0);
   await page.goto("/live");
-  await page.getByRole("button", { name: "뽀모도로 타이머" }).click();
+  await expect(page.locator(".banner")).toHaveCount(0);
+  await page.locator(".invite").getByRole("button", { name: "뽀모도로 타이머" }).click();
   const timer = page.getByRole("timer");
   await expect(timer).toHaveText("25:00");
   await page.locator(".pom-start").click();
@@ -19,7 +20,7 @@ test("streamer timer follows real deadlines and restores across reload without a
   await page.reload();
   await expect(timer).toHaveText("24:48");
   await page.getByText("이어하기", { exact: true }).click();
-  await page.getByRole("button", { name: "시계 보기" }).click();
+  await page.getByRole("button", { name: "뽀모도로 접기" }).click();
   await at(25 * 60 + 61);
   await expect(page.locator(".pom-switch")).toContainText("휴식 시간 04:59");
   await page.locator(".pom-switch").click();

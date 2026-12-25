@@ -186,6 +186,9 @@ function LivePanel() {
           </>
         )}
       </button>
+      <div className="live-timer">
+        <Pomodoro view="panel" />
+      </div>
     </aside>
   );
 }
@@ -199,7 +202,7 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
   if (board)
     return (
       <BroadcastFrame className="board">
-        <SeatMap occupied={seats} now={now} locked />
+        <SeatMap occupied={seats} now={now} locked standalone />
         {offline && (
           <div role="status" className="toast">
             다시 연결하는 중…
@@ -210,8 +213,6 @@ export default function Streamer({ board, initial }: { board: boolean; initial: 
   return (
     <RoomLayout
       streamer
-      now={now}
-      count={occupants?.length}
       offline={offline}
       refresh={refresh}
       navigation={

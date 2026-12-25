@@ -1,0 +1,119 @@
+.studying {
+  gap: 15px;
+}
+.studying .remaining {
+  padding-top: 0;
+}
+.studying .summary {
+  min-height: 0;
+  gap: 10px;
+  padding: 15px 18px;
+}
+.studying .summary div:last-child {
+  padding-top: 10px;
+}
+.extension,
+.extension-limit {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+.extension .extend-open {
+  width: 100%;
+  min-height: 44px;
+  color: #6041d1;
+  border-color: #ab99f9;
+  background: #fbfaff;
+}
+.extension .extend-open:hover {
+  background: #f1edff;
+}
+.studying[data-urgency="soon"] {
+  --warning: #b14c04;
+  --warning-bg: #fff5e9;
+}
+.studying[data-urgency="critical"] {
+  --warning: #be2747;
+  --warning-bg: #fff0f2;
+}
+.studying[data-urgency] .digits {
+  color: var(--warning);
+}
+.studying[data-urgency] .extend-open {
+  color: var(--warning);
+  border-color: var(--warning);
+  background: var(--warning-bg);
+}
+.extension p {
+  margin-bottom: 9px;
+  color: var(--warning);
+  font-size: 0.93rem;
+  font-weight: 650;
+}
+.extension-dialog h2 svg {
+  color: var(--accent);
+}
+.extension-dialog .choices {
+  gap: 9px;
+}
+.extension-dialog .choices button {
+  min-height: 48px;
+}
+.extension-dialog .choices button:disabled {
+  opacity: 0.45;
+}
+.extension-preview {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  text-align: center;
+  border-radius: 14px;
+  background: #f5f3ff;
+  padding: 18px 6px;
+  margin: 20px 0 10px;
+  color: #66617c;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.extension-preview svg {
+  color: #9488c3;
+}
+.extension-preview span,
+.extension-preview strong {
+  display: block;
+  margin-top: 5px;
+  font-size: clamp(1rem, 4.9vw, 1.3rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  color: #433e58;
+}
+.extension-preview strong {
+  color: #6041d1;
+}
+.extension-dialog small,
+.extension-limit {
+  display: block;
+  text-align: center;
+  font-size: 0.88rem;
+  color: #66617c;
+}
+.extension-dialog .dialog-actions {
+  grid-template-columns: 1fr 2fr;
+  margin-top: 24px;
+}
+@media (min-width: 931px) and (max-height: 820px) {
+  .studying {
+    gap: 10px;
+    padding-block: 16px;
+  }
+  .studying .summary {
+    padding-block: 10px;
+    gap: 8px;
+  }
+}
+@media (max-width: 930px) {
+  body:has(.studying) .toast {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    pointer-events: none;
+  }
+}

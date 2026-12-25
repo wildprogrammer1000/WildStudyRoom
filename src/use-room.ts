@@ -125,7 +125,7 @@ export function useRoom(publicOnly: boolean, initial?: SeatSnapshot) {
   }, [expires, refresh]);
 
   async function change(
-    method: "POST" | "DELETE",
+    method: "POST" | "PATCH" | "DELETE",
     data: object,
     path: "/api/room" | "/api/status" = "/api/room",
   ) {

@@ -4,6 +4,7 @@ import { UpdateNotice } from "../src/update-notice";
 import "../src/style.css";
 import "../src/seats.css";
 import "../src/status.css";
+import "../src/extension.css";
 import "../src/devices.css";
 import "../src/verify.css";
 import "../src/pomodoro.css";

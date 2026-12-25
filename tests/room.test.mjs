@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { openStore } from "../server/store.ts";
 
 const first = { key: "guest-a", number: "1000" };
@@ -12,6 +13,8 @@ const start = Date.UTC(2026, 11, 25, 14, 48);
 const minute = 60_000;
 const enter = (seat, minutes = 30) => ({ kind: "enter", seat, minutes });
 const leave = (id) => ({ kind: "leave", id });
+
+const extend = ({ id, endsAt }, minutes) => ({ kind: "extend", id, expectedEndsAt: endsAt, minutes });
 
 function database(t) {
   const store = openStore(":memory:");
@@ -168,5 +171,94 @@ test("build history persists, skips restarts and records rollbacks in activation
   store.activateBuild("a");
   assert.equal(store.currentBuild(), "a");
   const rows = store.db.prepare("SELECT build_id FROM app_versions ORDER BY id").all();
-  assert.deepEqual(rows.map((row) => row.build_id), ["a", "b", "a"]);
+  assert.deepEqual(
+    rows.map((row) => row.build_id),
+    ["a", "b", "a"],
+  );
+});
+
+test("extending a visit keeps status, cheers, QR and one elapsed-time record", (t) => {
+  const { room, history, nextExpiry, verify, cheers } = database(t);
+  const { active, seats } = room(first, start, enter(3));
+  room(first, start, { kind: "status", id: active.id, message: "기출 풀이" });
+  cheers.send(second.key, 3, seats[0].visit, "화이팅!", start);
+  const now = active.endsAt - 1;
+  const result = room(first, now, extend(active, 60));
+  const endsAt = active.endsAt + 60 * minute;
+  assert.deepEqual(result.active, {
+    ...active,
+    minutes: 90,
+    endsAt,
+    extendedMinutes: 60,
+    extensionCount: 1,
+  });
+  assert.deepEqual(result.seats, [{ ...seats[0], endsAt, status: "기출 풀이" }]);
+  assert.equal(result.cheers[0].message, "화이팅!");
+  assert.deepEqual({ ...verify(active.id) }, result.active);
+  assert.equal(nextExpiry(now), endsAt);
+  assert.ok(room(second, active.endsAt, enter(3)).error);
+  const exit = start + 43 * minute;
+  const { checkedOut } = room(first, exit, leave(active.id));
+  assert.equal(checkedOut.extendedMinutes, 60);
+  assert.ok(room(first, exit, extend(result.active, 30)).error);
+  const records = history(first, endsAt, 0);
+  assert.equal(records.count, 1);
+  assert.equal(records.totalMs, 43 * minute);
+  assert.equal(records.items[0].leftAt, exit);
+});
+
+test("a visit can extend repeatedly up to, but not beyond, twelve hours from entry", (t) => {
+  const { room, history } = database(t);
+  let { active } = room(first, start, enter(19, 240));
+  for (const minutes of [120, 120, 120, 60, 30]) {
+    active = room(first, start, extend(active, minutes)).active;
+  }
+  assert.match(room(first, start, extend(active, 60)).error, /12시간/);
+  const last = room(first, start, extend(active, 30)).active;
+  assert.equal(last.endsAt, start + 720 * minute);
+  assert.equal(last.extensionCount, 6);
+  assert.equal(last.extendedMinutes, 480);
+  assert.ok(room(first, start, extend(last, 30)).error);
+  assert.equal(history(first, last.endsAt + minute, 0).totalMs, 720 * minute);
+  const next = room(first, last.endsAt, enter(19)).active;
+  assert.equal(next.extensionCount, 0);
+  assert.ok(room(first, last.endsAt, extend(last, 30)).error);
+  assert.deepEqual(room(first, last.endsAt).active, next);
+});
+
+test("legacy receipts migrate with status references, seat locks and history intact", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "studyroom-legacy-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const path = join(directory, "room.sqlite");
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`
+    CREATE TABLE receipts (
+      id TEXT PRIMARY KEY, guest_key TEXT NOT NULL, seat INTEGER,
+      minutes INTEGER CHECK(minutes IN (30,60,90,120,180,240)),
+      started_at INTEGER, ends_at INTEGER, closed_at INTEGER
+    ) STRICT;
+    CREATE TABLE study_statuses (
+      receipt_id TEXT PRIMARY KEY REFERENCES receipts(id), message TEXT NOT NULL,
+      window_start INTEGER NOT NULL, writes INTEGER NOT NULL
+    ) STRICT;
+    INSERT INTO receipts VALUES ('archived','guest-a',1,30,0,1800000,900000),
+                                ('current','guest-a',2,240,${start},${start + 240 * minute},NULL);
+    INSERT INTO study_statuses VALUES ('current','열공',${start},1);
+  `);
+  legacy.close();
+  const store = openStore(path);
+  const { active } = store.room(first, start);
+  assert.equal(active.extensionCount, 0);
+  assert.ok(store.room(second, start, enter(2)).error);
+  const extended = store.room(first, start, extend(active, 120)).active;
+  assert.equal(extended.minutes, 360);
+  store.close();
+  const reopened = openStore(path);
+  t.after(reopened.close);
+  assert.deepEqual(reopened.room(first, start).active, extended);
+  assert.equal(reopened.seats(start)[0].status, "열공");
+  assert.equal(reopened.verify("archived").leftAt, 900000);
+  assert.equal(reopened.history(first, start, 0).totalMs, 900000);
+  assert.equal(reopened.db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
+  assert.deepEqual(reopened.db.prepare("PRAGMA foreign_key_check").all(), []);
 });

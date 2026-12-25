@@ -7,6 +7,8 @@ const receipt = {
   id: "77a4b6f2-04e5-4fd0-8c42-77c2528df90a",
   seat: 6,
   minutes: 60,
+  extendedMinutes: 0,
+  extensionCount: 0,
   startedAt: start,
   endsAt: start + 3600000,
   leftAt: null,

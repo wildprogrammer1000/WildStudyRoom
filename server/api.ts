@@ -60,7 +60,18 @@ function validSeat(seat: unknown): seat is number {
 }
 
 function readChange(method: string | undefined, body: Record<string, unknown>): Change | null {
-  const { seat, minutes, id } = body;
+  const { seat, minutes, id, expectedEndsAt } = body;
+  if (method === "PATCH") {
+    if (
+      typeof id !== "string" ||
+      !receiptId.test(id) ||
+      typeof minutes !== "number" ||
+      typeof expectedEndsAt !== "number" ||
+      !Number.isSafeInteger(expectedEndsAt)
+    )
+      return null;
+    return { kind: "extend", id: id.toLowerCase(), minutes, expectedEndsAt };
+  }
   if (method === "DELETE") {
     return typeof id === "string" && id.length === 36 ? { kind: "leave", id } : null;
   }
@@ -90,7 +101,11 @@ export async function api(
   if (!room && !devices && !cheers && !status && !verification && !readOnly) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
-  const methods = room ? ["GET", "POST", "DELETE"] : devices || cheers || status ? ["POST"] : ["GET"];
+  const methods = room
+    ? ["GET", "POST", "PATCH", "DELETE"]
+    : devices || cheers || status
+      ? ["POST"]
+      : ["GET"];
   if (!methods.includes(req.method ?? "")) {
     res.setHeader("Allow", methods.join(", "));
     return fail(405, "지원하지 않는 요청 방식이에요.");

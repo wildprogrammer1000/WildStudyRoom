@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Bell,
   BellOff,
-  Clock3,
+  ChevronDown,
   Palette,
   Pause,
   Play,
@@ -211,21 +211,19 @@ function ring(context: AudioContext) {
 
 export function Pomodoro({
   view,
-  children,
   onChromaKey,
 }: {
-  view: "personal" | "banner" | "source" | "preview";
-  children?: ReactNode;
+  view: "personal" | "panel" | "source" | "preview";
   onChromaKey?: () => void;
 }) {
   const personal = view === "personal";
-  const banner = view === "banner";
+  const panel = view === "panel";
   const preview = view === "preview";
   const session = personal ? "personal" : "streamer";
   const key = "wild-studyroom:pomodoro:" + session;
   const startButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (banner || preview) return;
+    if (panel || preview) return;
     function play(event: KeyboardEvent) {
       if (
         event.code !== "Space" ||
@@ -242,7 +240,7 @@ export function Pomodoro({
     }
     window.addEventListener("keydown", play);
     return () => window.removeEventListener("keydown", play);
-  }, [banner, preview]);
+  }, [panel, preview]);
   const [saved, setSaved] = useState<SavedTimer>();
   const [now, setNow] = useState(0);
   const [settings, setSettings] = useState(false);
@@ -286,7 +284,7 @@ export function Pomodoro({
       document.removeEventListener("visibilitychange", tick);
     };
   }, [state]);
-  if (!state || !saved) return children;
+  if (!state || !saved) return null;
 
   function change(value: SavedTimer) {
     setSaved(value);
@@ -328,30 +326,22 @@ export function Pomodoro({
     state.phase !== "focus";
   return (
     <>
-      {banner && (
+      {panel && (
         <button
           className="pom-switch"
           aria-expanded={saved.open}
-          aria-label={saved.open ? "시계 보기" : "뽀모도로 타이머"}
+          aria-label={saved.open ? "뽀모도로 접기" : "뽀모도로 타이머"}
           onClick={() => change({ ...saved, open: !saved.open })}
         >
-          {saved.open ? (
-            <>
-              <Clock3 size={17} />
-              시계 보기
-            </>
-          ) : (
-            <>
-              <Timer size={17} />
-              {started ? phase + " " + time : "뽀모도로"}
-            </>
-          )}
+          <Timer size={17} />
+          {!saved.open && started ? phase + " " + time : "뽀모도로"}
+          <ChevronDown size={17} />
         </button>
       )}
-      {!banner || saved.open ? (
+      {(!panel || saved.open) && (
         <div className={"pomodoro " + state.phase}>
           <div className="pom-face">
-            {(personal || banner) && (
+            {(personal || panel) && (
               <div className="pom-top">
                 <span className="pom-phase" role="status">
                   {personal && <Pixel name="tomato" />}
@@ -451,8 +441,6 @@ export function Pomodoro({
             </div>
           )}
         </div>
-      ) : (
-        children
       )}
       {settings && (
         <TimerSettings

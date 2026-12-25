@@ -59,7 +59,13 @@ export function ticketData(receipt: Receipt, now: number) {
   const fields = [
     ["이용 날짜", dateText(startedAt)],
     ["좌석 번호", pad(seat) + "번"],
-    ["이용권", duration(minutes)],
+    ...(receipt.extensionCount
+      ? [
+          ["최초 이용권", duration(minutes - receipt.extendedMinutes)],
+          ["추가 연장", "+" + duration(receipt.extendedMinutes)],
+          ["연장 횟수", receipt.extensionCount + "회"],
+        ]
+      : [["이용권", duration(minutes)]]),
     ["입실 시간", timeText(startedAt)],
     [done ? "퇴실 시간" : "퇴실 예정", timeText(end, startedAt)],
   ];

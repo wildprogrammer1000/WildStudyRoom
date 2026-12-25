@@ -93,8 +93,6 @@ header {
 h1,
 h2,
 nav,
-.date,
-.people,
 .legend,
 .legend span,
 .map-head,
@@ -202,37 +200,14 @@ nav {
 main.wrap {
   padding: 24px 0 32px;
 }
-.banner {
-  height: clamp(180px, 16.8vw, 208px);
-  border-radius: 20px;
-  overflow: hidden;
-  position: relative;
-  color: white;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 0 3.6%;
-  background:
-    linear-gradient(90deg, #1c165bc4, rgba(28, 22, 91, 0.42) 26%, transparent 55%),
-    url("/twilight.webp") 50% 74% / cover no-repeat,
-    #332a66;
-  box-shadow: 0 4px 0 #e0dcf5;
-}
-.date {
-  font-size: 1.04rem;
-  font-weight: 560;
-  gap: 9px;
-  text-shadow: 0 1px 5px #191545;
-}
 .digits {
   display: flex;
   line-height: 1.25;
   align-items: center;
   justify-content: center;
-  font-size: clamp(3rem, 4.7vw, 3.84rem);
-  margin: 5px 0 14px;
-  text-shadow: 0 0.07em #19134188;
+  font-size: clamp(2rem, 3vw, 2.55rem);
+  margin: 5px 0 6px;
+  color: var(--accent);
 }
 .digits span {
   display: block;
@@ -242,23 +217,6 @@ main.wrap {
 .digits span:nth-child(3n) {
   width: 0.42em;
   transform: translateY(-0.045em);
-}
-.people {
-  font-size: 0.96rem;
-  gap: 9px;
-  font-weight: 540;
-  letter-spacing: -0.15px;
-}
-.people i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #73f9bf;
-  box-shadow: 0 0 0 4px #82ffcd25;
-  margin-left: 3px;
-}
-.people b {
-  font-weight: 760;
 }
 .expand {
   position: absolute;
@@ -271,6 +229,22 @@ main.wrap {
   height: 38px;
   border-radius: 11px;
 }
+.title-wrap .expand {
+  position: static;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: #655b87;
+  background: transparent;
+  border-color: var(--line);
+}
+.title-wrap .expand:hover {
+  background: #f1edff;
+  color: var(--accent);
+}
+.title-wrap .expand svg {
+  width: 16px;
+}
 .expand:hover {
   background: #1d183ec9;
 }
@@ -281,7 +255,6 @@ main.wrap {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr);
   gap: var(--gap);
-  margin-top: var(--gap);
 }
 .panel {
   background: white;
@@ -569,12 +542,6 @@ dd {
   font-weight: 630;
   color: var(--muted);
 }
-.remaining .digits {
-  font-size: clamp(2rem, 3vw, 2.55rem);
-  text-shadow: none;
-  color: var(--accent);
-  margin-bottom: 6px;
-}
 progress {
   width: 90%;
   height: 8px;
@@ -597,12 +564,12 @@ progress::-webkit-progress-value {
   justify-content: space-between;
   gap: 16px;
 }
-.invite p {
+.invite > p {
   line-height: 1.55;
   color: var(--muted);
   font-size: 1.08rem;
 }
-.invite button {
+.invite > button {
   width: 100%;
   color: var(--accent);
 }
@@ -616,7 +583,7 @@ progress::-webkit-progress-value {
   text-align: center;
 }
 .offline {
-  margin-top: 14px;
+  margin-bottom: 14px;
 }
 .offline button {
   margin-left: 12px;
@@ -819,6 +786,11 @@ code {
   font-size: 0.875rem;
   margin-bottom: 0;
 }
+@media (min-width: 931px) {
+  .live .kiosk {
+    min-height: min(82dvh, 54vw);
+  }
+}
 @media (min-width: 931px) and (max-height: 820px) {
   :root {
     --pad: 22px;
@@ -829,14 +801,6 @@ code {
   }
   main.wrap {
     padding-block: 18px;
-  }
-  .banner {
-    height: clamp(150px, 22vh, 180px);
-    background-position: 50% 72%;
-  }
-  .digits {
-    font-size: 3.12rem;
-    margin: 3px 0 8px;
   }
   .seats {
     padding: 20px 2% 14px;
@@ -926,10 +890,6 @@ code {
   .invite {
     gap: 20px;
   }
-  .banner {
-    height: 172px;
-    background-position: 50% 76%;
-  }
   .seats {
     padding: 20px 1% 14px;
   }
@@ -974,26 +934,8 @@ code {
   main.wrap {
     padding-top: 15px;
   }
-  .banner,
   .panel {
     border-radius: 16px;
-  }
-  .banner {
-    height: 145px;
-    padding-left: 20px;
-    background-position: 50% 75%;
-  }
-  .date,
-  .people {
-    font-size: 0.84rem;
-    gap: 7px;
-  }
-  .date svg {
-    width: 14px;
-  }
-  .digits {
-    font-size: 2.4rem;
-    margin: 5px 0 9px;
   }
   .expand {
     width: 28px;
@@ -1122,26 +1064,12 @@ code {
   }
 }
 @media (max-width: 500px) {
-  .banner {
-    height: 136px;
-    background-position: 68% 72%;
-  }
   .map-head {
     gap: 12px;
   }
   .legend {
     width: 100%;
     gap: 15px;
-  }
-  .digits {
-    font-size: 2.05rem;
-  }
-  .people,
-  .date {
-    font-size: 0.82rem;
-  }
-  .date svg {
-    display: none;
   }
   .seats {
     gap: 12px 6px;
@@ -1157,12 +1085,6 @@ code {
   }
   h1 {
     font-size: 1rem;
-  }
-  .banner {
-    padding-left: 14px;
-  }
-  .digits {
-    font-size: 1.85rem;
   }
   .history-list strong {
     font-size: 0.85rem;
@@ -1187,21 +1109,11 @@ code {
   .live h1 img {
     width: 5.2vh;
   }
-  .live .banner {
-    height: 24.5vh;
-  }
-  .live .date,
-  .live .people,
   .live .nav-item {
     font-size: 1.9vh;
   }
-  .live .digits {
-    font-size: 7.1vh;
-  }
   .live .kiosk {
-    min-height: 54vh;
     gap: 2.5vh;
-    margin-top: 2.5vh;
   }
   .live .panel {
     padding: 3.1vh;
@@ -1230,11 +1142,11 @@ code {
     width: 25vh;
     height: 25vh;
   }
-  .live .invite p,
-  .live .invite button {
+  .live .invite > p,
+  .live .invite > button {
     font-size: 2.1vh;
   }
-  .live .invite button {
+  .live .invite > button {
     min-height: 5.8vh;
   }
 }

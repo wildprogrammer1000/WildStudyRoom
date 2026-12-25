@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, Copy, Download, ReceiptText, X } from "lucide-react";
 import { HISTORY_PAGE_SIZE, type HistoryPage, type Receipt } from "../lib/room";
 import { QRCodeSVG } from "qrcode.react";
@@ -19,7 +19,8 @@ export function Modal({
   kind?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close before React removes the dialog so the browser restores focus to its opener.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
@@ -175,11 +176,13 @@ export function History({
     return () => {
       ignore = true;
     };
-  }, [offset, attempt, active?.id]);
+  }, [offset, attempt, active?.id, active?.endsAt]);
   if (record)
     return (
       <Ticket
-        receipt={page?.items.find((item) => item.id === record.id) ?? record}
+        receipt={
+          active?.id === record.id ? active : (page?.items.find((item) => item.id === record.id) ?? record)
+        }
         now={now}
         close={close}
         back={() => setRecord(undefined)}

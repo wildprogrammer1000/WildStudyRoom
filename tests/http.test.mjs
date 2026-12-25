@@ -333,28 +333,42 @@ test("HTTP: configured public HTTPS origin gives a secure host-only cookie and p
   assert.equal(post.status, 200);
 });
 
-test("WebSocket: expiry broadcasts without a subsequent HTTP request", { timeout: 5000 }, async (t) => {
-  const { cookie } = await login(t);
-  const feed = listen(t);
-  await feed();
-  const start = Date.now();
-  // Move the scheduled expiry forward without sleeping for thirty minutes.
-  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
-  const { data } = await call(cookie, "POST", { seat: 8, minutes: 30 });
-  assert.equal((await feed()).seats[0].seat, 8);
-  const update = { id: data.active.id, message: "복습 중" };
-  assert.equal((await call(cookie, "POST", update, "/api/status")).status, 200);
-  assert.equal((await feed()).seats[0].status, update.message);
-  t.mock.timers.tick(30 * 60 * 1000);
-  const empty = await feed();
-  assert.deepEqual(empty.seats, []);
-  assert.equal(empty.now, data.active.endsAt);
-  assert.equal((await call(cookie)).data.active, null);
-  assert.equal((await call(cookie, "POST", update, "/api/status")).status, 409);
-  // Return to a consistent wall clock for cleanup and following tests.
-  t.mock.timers.reset();
-  await call(cookie, "DELETE", { id: data.active.id });
-});
+test(
+  "WebSocket: extensions reschedule automatic expiry and keep the public visit",
+  { timeout: 5000 },
+  async (t) => {
+    const { cookie } = await login(t);
+    const feed = listen(t);
+    await feed();
+    const start = Date.now();
+    // Move the scheduled expiry forward without sleeping for thirty minutes.
+    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
+    const { data } = await call(cookie, "POST", { seat: 8, minutes: 30 });
+    assert.equal((await feed()).seats[0].seat, 8);
+    const update = { id: data.active.id, message: "복습 중" };
+    assert.equal((await call(cookie, "POST", update, "/api/status")).status, 200);
+    assert.equal((await feed()).seats[0].status, update.message);
+    t.mock.timers.tick(29 * 60 * 1000);
+    const patch = { id: data.active.id, expectedEndsAt: data.active.endsAt, minutes: 30 };
+    const next = await call(cookie, "PATCH", patch);
+    assert.equal(next.status, 200);
+    const { endsAt } = next.data.active;
+    assert.equal(endsAt, start + 60 * 60_000);
+    assert.deepEqual((await feed()).seats, [{ ...data.seats[0], endsAt, status: update.message }]);
+    t.mock.timers.tick(60_000);
+    assert.deepEqual((await call(cookie)).data.active, next.data.active);
+    t.mock.timers.tick(30 * 60_000);
+    const empty = await feed();
+    assert.deepEqual(empty.seats, []);
+    assert.equal(empty.now, endsAt);
+    assert.equal((await call(cookie, "PATCH", { ...patch, expectedEndsAt: endsAt })).status, 409);
+    assert.equal((await call(cookie)).data.active, null);
+    assert.equal((await call(cookie, "POST", update, "/api/status")).status, 409);
+    // Return to a consistent wall clock for cleanup and following tests.
+    t.mock.timers.reset();
+    await call(cookie, "DELETE", { id: data.active.id });
+  },
+);
 
 test("WebSocket: server shutdown also closes upgraded connections", { timeout: 5000 }, async () => {
   const app = createRoomServer({ databasePath: ":memory:" });
@@ -374,4 +388,36 @@ test("HTTP: version is public, uncached and read-only", async () => {
   assert.deepEqual(data, { version: "test-release" });
   assert.equal(headers.has("set-cookie"), false);
   assert.equal((await call(null, "POST", { version: "other" }, "/api/version")).status, 405);
+});
+
+test("HTTP: only the owner can extend, and racing confirmations apply once", async (t) => {
+  const { cookie } = await login(t);
+  const other = await login(t);
+  const { data } = await call(cookie, "POST", { seat: 5, minutes: 30 });
+  const body = { id: data.active.id, minutes: 30, expectedEndsAt: data.active.endsAt };
+  assert.equal((await call(null, "PATCH", body)).status, 401);
+  assert.equal((await call(other.cookie, "PATCH", body)).status, 409);
+  assert.equal(
+    (await call(cookie, "PATCH", body, "/api/room", { origin: "https://other.example" })).status,
+    403,
+  );
+  for (const invalid of [
+    { expectedEndsAt: undefined },
+    { minutes: 90 },
+    { minutes: -30 },
+    { minutes: "30" },
+    { id: data.seats[0].visit },
+  ]) {
+    assert.equal((await call(cookie, "PATCH", { ...body, ...invalid })).status, 400);
+  }
+  const responses = await Promise.all([call(cookie, "PATCH", body), call(cookie, "PATCH", body)]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  const verified = await call(null, "GET", null, "/api/verify/" + body.id);
+  assert.deepEqual(verified.data.receipt, {
+    ...data.active,
+    minutes: 60,
+    endsAt: body.expectedEndsAt + 30 * 60_000,
+    extendedMinutes: 30,
+    extensionCount: 1,
+  });
 });
