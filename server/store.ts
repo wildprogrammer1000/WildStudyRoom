@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { startOfKoreanDay } from "../lib/kst.ts";
+import { DAY_MS, KST_OFFSET_MS, startOfKoreanDay } from "../lib/kst.ts";
+import { openRankings } from "./rankings.ts";
 import { openTimers } from "./timers.ts";
 import { openCheers, visitFor } from "./cheers.ts";
 import { isValidStatus, normalizeStatus, STATUS_LIMIT } from "../lib/study-status.ts";
@@ -84,6 +85,20 @@ function ensureReceipts(db: DatabaseSync) {
       // Historical visits have no break data. Only enable tracking for occupied seats.
       db.prepare("UPDATE receipts SET rest_ms = 0 WHERE closed_at IS NULL AND ends_at > ?").run(Date.now());
     }
+    if (!columns.some((column) => column.name === "rest_after_midnight_ms")) {
+      db.exec(`
+        ALTER TABLE receipts ADD COLUMN rest_after_midnight_ms INTEGER NOT NULL DEFAULT 0
+          CHECK (rest_after_midnight_ms >= 0);
+      `);
+      // Old visits lack break timestamps. For already crossed boundaries, count
+      // only provable study time by subtracting up to the full break total.
+      db.prepare(`
+        UPDATE receipts SET rest_after_midnight_ms = rest_ms
+        WHERE rest_ms > 0 AND
+          (started_at + ${KST_OFFSET_MS}) / ${DAY_MS} <
+          (COALESCE(closed_at, MIN(ends_at, CAST(? AS INTEGER))) + ${KST_OFFSET_MS}) / ${DAY_MS}
+      `).run(Date.now());
+    }
     if (!columns.some((column) => column.name === "edition")) {
       db.exec("ALTER TABLE receipts ADD COLUMN edition TEXT CHECK (edition = 'gold')");
       // Upgrade current guests, but leave completed receipts as issued.
@@ -159,6 +174,9 @@ export function openStore(path: string) {
   // Set a target mode, not a toggle: retries and stale tabs cannot start a second break.
   const setMode = db.prepare(`
     UPDATE receipts SET
+      rest_after_midnight_ms = rest_after_midnight_ms + CASE
+        WHEN started_at < $today AND rest_started_at IS NOT NULL
+        THEN $now - MAX(rest_started_at, $today) ELSE 0 END,
       rest_ms = COALESCE(rest_ms, 0) + ($now - COALESCE(rest_started_at, $now)),
       rest_started_at = CASE WHEN $rest THEN $now ELSE NULL END,
       mode_revision = mode_revision + 1
@@ -294,6 +312,7 @@ export function openStore(path: string) {
           $rest: Number(change.mode === "rest"),
           $now: now,
           $revision: change.expectedRevision,
+          $today: startOfKoreanDay(now),
         }).changes;
       } else if (change.kind === "status") {
         // Match both owner and visit, even when a previous seat has been reused.
@@ -369,6 +388,7 @@ export function openStore(path: string) {
   return {
     db,
     timers: openTimers(db),
+    rankings: openRankings(db),
     activateBuild: (buildId: string) => activate.run(buildId, Date.now()),
     currentBuild: () => version.get()?.build_id as string | undefined,
     cheers,

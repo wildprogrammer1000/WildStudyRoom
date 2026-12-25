@@ -12,6 +12,7 @@ import "../src/study-mode.css";
 import "../src/pomodoro.css";
 import "../src/white-noise.css";
 import "../src/vip.css";
+import "../src/rankings.css";
 
 // Each SSR request gets a unique script nonce, current seat map and server time.
 export const dynamic = "force-dynamic";

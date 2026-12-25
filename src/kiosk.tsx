@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { WhiteNoiseButton } from "./white-noise";
+import { RankingDialog } from "./rankings";
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -13,6 +14,7 @@ import {
   MessageCircle,
   Pencil,
   ReceiptText,
+  Trophy,
 } from "lucide-react";
 import { Digits, RoomLayout, SeatMap } from "./room-layout";
 import {
@@ -34,7 +36,7 @@ import { SeatMenu, Inbox } from "./seat-actions";
 import { SeatExtension } from "./seat-extension";
 import { StatusEditor } from "./status-editor";
 
-type Popup = "history" | "guest" | "leave" | "inbox" | "status" | "extend" | Receipt;
+type Popup = "ranking" | "history" | "guest" | "leave" | "inbox" | "status" | "extend" | Receipt;
 export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
   const {
     room,
@@ -199,6 +201,9 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
         refresh={refresh}
         navigation={
           <>
+            <button className="nav-item" aria-haspopup="dialog" onClick={() => setPopup("ranking")} disabled={!room}>
+              <Trophy aria-hidden="true" />랭킹
+            </button>
             <WhiteNoiseButton />
             <Link
               prefetch={false}
@@ -381,6 +386,7 @@ export default function Kiosk({ initial }: { initial: SeatSnapshot }) {
           {message}
         </div>
       )}
+      {popup === "ranking" && <RankingDialog close={close} />}
       {popup === "history" && <History now={now} active={active} close={close} />}
       {popup === "guest" && room && (
         <GuestProfile guest={room.guest} close={close} history={() => setPopup("history")} />

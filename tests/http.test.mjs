@@ -555,3 +555,17 @@ test("mode changes require the owner and current revision, without publishing br
   assert.equal(end.data.checkedOut.restMs, end.data.now - data.now);
   assert.equal((await call(cookie, "GET", null, "/api/history")).data.totalMs, data.now - active.startedAt);
 });
+
+test("HTTP: rankings are read-only and accept only known periods", async (t) => {
+  const { cookie } = await login(t);
+  const path = "/api/rankings";
+  const initial = await call(cookie, "GET", null, path);
+  assert.equal(initial.data.period, "weekly");
+  assert.deepEqual(initial.data.me, { seconds: 0, rank: null, gap: null });
+  assert.equal((await call(cookie, "GET", null, path + "?period=all")).status, 400);
+  for (const method of ["POST", "PATCH", "DELETE"]) {
+    const response = await call(cookie, method, { participating: false }, path);
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get("allow"), "GET");
+  }
+});

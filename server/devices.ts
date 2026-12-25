@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { json, readBody } from "./api.ts";
+import { guestNumber } from "./guest.ts";
 import type { Guest } from "./store.ts";
 
 const year = 365 * 24 * 60 * 60 * 1000;
@@ -35,7 +36,7 @@ export function resolveGuest(db: DatabaseSync, guest: Guest): Guest {
   }
   const key = lookup.get(guest.key, Date.now())?.owner;
   if (typeof key !== "string") return guest;
-  return { key, number: String(Buffer.from(key, "hex").readUInt32BE() % 10000).padStart(4, "0") };
+  return { key, number: guestNumber(key) };
 }
 
 export async function deviceApi(

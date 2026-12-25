@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CAPACITY, DURATIONS } from "../lib/room.ts";
 import { deviceApi, resolveGuest } from "./devices.ts";
+import { guestNumber } from "./guest.ts";
 import { roomSnapshot, type RoomEvents } from "./events.ts";
 import type { Change, Guest, Store } from "./store.ts";
 
@@ -38,9 +39,8 @@ export function identify(
   }
   // Only the digest is stored. The four-digit label can collide and is
   // never accepted for access to receipts.
-  const digest = createHash("sha256").update(token).digest();
-  const number = String(digest.readUInt32BE() % 10_000).padStart(4, "0");
-  return resolveGuest(store.db, { key: digest.toString("hex"), number });
+  const key = createHash("sha256").update(token).digest("hex");
+  return resolveGuest(store.db, { key, number: guestNumber(key) });
 }
 
 export async function readBody(req: IncomingMessage) {
@@ -113,7 +113,7 @@ export async function api(
   const verification = pathname.startsWith("/api/verify/");
   const timer = pathname === "/api/timer";
   const room = pathname === "/api/room";
-  const readOnly = ["/api/history", "/api/seats", "/api/version"].includes(pathname);
+  const readOnly = ["/api/history", "/api/rankings", "/api/seats", "/api/version"].includes(pathname);
   if (!timer && !room && !devices && !cheers && !status && !verification && !readOnly) {
     return fail(404, "요청한 경로를 찾을 수 없어요.");
   }
@@ -172,6 +172,13 @@ export async function api(
   const guest = identify(req, store, secure, res);
   if (!guest) return fail(401, "게스트 쿠키가 필요해요. 쿠키를 허용하고 새로고침해 주세요.");
   if (devices) return await deviceApi(req, res, url, store.db, guest, secure);
+  if (pathname === "/api/rankings") {
+    const period = url.searchParams.get("period") ?? "weekly";
+    if (period !== "daily" && period !== "weekly" && period !== "monthly") {
+      return fail(400, "랭킹 기간을 확인해 주세요.");
+    }
+    return json(res, 200, store.rankings.read(guest, period, Date.now()));
+  }
   if (pathname === "/api/history") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0) return fail(400, "조회할 기록 위치를 확인해 주세요.");
