@@ -147,7 +147,7 @@ function SourceTools({
             <p className="source-hint">
               {live.error ||
                 (obsUrl
-                  ? "복사한 주소를 OBS 브라우저 소스에 넣으세요. QR 코드 아래나 팝업에서 조작하면 OBS에 바로 반영돼요."
+                  ? "복사한 주소를 OBS 브라우저 소스에 넣으세요. 방송 패널이나 팝업에서 조작하면 OBS에 바로 반영되고, 구간이 바뀔 때 알림음이 울려요."
                   : "송출 주소를 준비하고 있어요…")}
             </p>
           )}

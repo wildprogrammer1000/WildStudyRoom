@@ -26,6 +26,7 @@ import {
   type Phase,
   type TimerState,
 } from "../lib/pomodoro";
+import { useTimerBell, type TimerView } from "./use-timer-bell";
 import type { BroadcastTimer } from "./use-broadcast-timer";
 import { readSaved, writeSaved, type SavedTimer } from "./timer-storage";
 import { Pixel } from "./art";
@@ -158,104 +159,18 @@ function formatTimer(ms: number) {
   return pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
 }
 
-// A single quiet notification, enabled by an explicit user gesture.
-function ring(context: AudioContext) {
-  const voice = context.createOscillator();
-  const volume = context.createGain();
-  const start = context.currentTime;
-  voice.frequency.value = 740;
-  volume.gain.setValueAtTime(0, start);
-  volume.gain.linearRampToValueAtTime(0.12, start + 0.012);
-  volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.85);
-  voice.connect(volume).connect(context.destination);
-  voice.start(start);
-  voice.stop(start + 0.9);
-}
-
-const popupBellKey = "wild-studyroom:pomodoro:popup:bell";
-
-function useTimerBell(popup: boolean) {
-  const audio = useRef<AudioContext | null>(null);
-  const [status, setStatus] = useState<"off" | "waiting" | "ready">("off");
-
-  function enable(preview: boolean) {
-    if (audio.current) return;
-    try {
-      const context = new AudioContext();
-      audio.current = context;
-      const update = () => setStatus(context.state === "running" ? "ready" : "waiting");
-      context.onstatechange = update;
-      update();
-      // The confirmation tone belongs to the user's click, never to a page reload.
-      if (preview) ring(context);
-      void context.resume().catch(() => {});
-    } catch {
-      setStatus("off");
-    }
-  }
-
-  function disable() {
-    const context = audio.current;
-    if (!context) return;
-    audio.current = null;
-    context.onstatechange = null;
-    void context.close().catch(() => {});
-  }
-
-  useEffect(() => {
-    try {
-      if (popup && localStorage.getItem(popupBellKey) === "on") enable(false);
-    } catch {
-      // A blocked storage API should not prevent manual alerts.
-    }
-    return disable;
-  }, [popup]);
-
-  useEffect(() => {
-    if (status !== "waiting") return;
-    // Browsers may leave resume() pending until a trusted input after a reload.
-    const unlock = () => void audio.current?.resume().catch(() => {});
-    window.addEventListener("pointerup", unlock, true);
-    window.addEventListener("keydown", unlock, true);
-    window.addEventListener("click", unlock, true);
-    return () => {
-      window.removeEventListener("pointerup", unlock, true);
-      window.removeEventListener("keydown", unlock, true);
-      window.removeEventListener("click", unlock, true);
-    };
-  }, [status]);
-
-  function toggleSound() {
-    if (audio.current) {
-      disable();
-      setStatus("off");
-    } else {
-      enable(true);
-    }
-    if (!popup) return;
-    try {
-      if (audio.current) localStorage.setItem(popupBellKey, "on");
-      else localStorage.removeItem(popupBellKey);
-    } catch {
-      // The setting still applies until this window closes.
-    }
-  }
-
-  return { audio, bell: status !== "off", waiting: status === "waiting", toggleSound };
-}
-
 export function Pomodoro({
   view,
   live,
   onChromaKey,
 }: {
-  view: "personal" | "panel" | "source" | "preview";
+  view: TimerView;
   live?: BroadcastTimer;
   onChromaKey?: () => void;
 }) {
   const personal = view === "personal";
   const panel = view === "panel";
-  const preview = view === "preview";
+  const preview = view === "preview" || view === "obs";
   const session = "personal";
   const key = "wild-studyroom:pomodoro:personal";
   const remote = live?.snapshot;
@@ -282,7 +197,6 @@ export function Pomodoro({
   const [saved, setSaved] = useState<SavedTimer>();
   const [now, setNow] = useState(0);
   const [settings, setSettings] = useState(false);
-  const { audio, bell, waiting, toggleSound } = useTimerBell(view === "source");
   useEffect(() => {
     if (!personal) return;
     const restore = () => {
@@ -308,6 +222,7 @@ export function Pomodoro({
   }, [remote]);
 
   const state = saved?.state;
+  const { bell, waiting, toggleSound, ringNow } = useTimerBell(view, state, remote);
   useEffect(() => {
     if (!state || state.deadline === null) return;
     const tick = () => {
@@ -315,7 +230,6 @@ export function Pomodoro({
       setNow(at);
       const next = advance(state, at);
       if (next !== state) {
-        if (audio.current?.state === "running") ring(audio.current);
         setSaved((prev) => (prev && prev.state === state ? { ...prev, state: next } : prev));
       }
     };
@@ -342,7 +256,10 @@ export function Pomodoro({
   }
   const action = (command: Parameters<typeof updateTimer>[1]) => {
     if (live) void live.send({ action: command });
-    else change({ ...saved, state: updateTimer(state, command, Date.now()) });
+    else {
+      change({ ...saved, state: updateTimer(state, command, Date.now()) });
+      if (command === "skip") ringNow();
+    }
   };
   const left = remaining(state, now);
   const time = formatTimer(left);

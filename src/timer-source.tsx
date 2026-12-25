@@ -130,7 +130,7 @@ function ObsTimer({ source, color }: { source: string; color: string }) {
           --:--
         </div>
       ) : (
-        <Pomodoro view="preview" live={live} />
+        <Pomodoro view="obs" live={live} />
       )}
     </main>
   );

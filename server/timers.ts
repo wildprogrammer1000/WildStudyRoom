@@ -107,7 +107,9 @@ export function openTimers(db: DatabaseSync) {
       state = updateTimer(current.state, action, now);
     } else return invalid;
     if (!write.run(JSON.stringify(state), owner, source, revision).changes) return stale;
-    return { snapshot: { source, now, revision: revision + 1, state } };
+    const snapshot: TimerSnapshot = { source, now, revision: revision + 1, state };
+    if (action === "skip") snapshot.skipped = true;
+    return { snapshot };
   }
   return { read, lookup, control };
 }

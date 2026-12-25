@@ -121,6 +121,8 @@ export function updateTimer(
 export type TimerSnapshot = {
   source: string;
   revision: number;
+  /** Only on the accepted command and its live broadcast, never on a read. */
+  skipped?: true;
   now: number;
   state: TimerState;
 };

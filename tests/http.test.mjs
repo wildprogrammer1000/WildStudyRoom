@@ -563,6 +563,11 @@ test(
     const paused = await send({ ...start, revision: 1, action: "pause" });
     assert.equal(paused.data.state.deadline, null);
     assert.deepEqual(await feed(), paused.data);
+    const skipped = await send({ ...start, revision: 2, action: "skip" });
+    assert.equal(skipped.data.skipped, true);
+    assert.deepEqual(await feed(), skipped.data);
+    assert.equal((await call(null, "GET", null, path)).data.skipped, undefined);
+    assert.equal((await lookup()).data.snapshot.skipped, undefined);
   },
 );
 

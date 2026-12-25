@@ -1,18 +1,35 @@
-/* Keep available seats distinct from gray occupied desks in a scaled-down broadcast. */
+/* Reserve saturated purple for the selected seat in the kiosk. */
+.lobby {
+  --available-fill: #c9bbfa;
+  --available-stroke: #8870d1;
+  --available-depth: #ad99ed;
+  --available-chair: #b5a1f5;
+  --available-ink: #39256e;
+}
 :is(.live, .board) {
   --available-fill: var(--accent);
   --available-stroke: #5036bd;
+  --available-depth: #5c40d7;
+  --available-chair: #a18cff;
 }
-:is(.live, .board) .desk:not(.taken, .chosen) {
+:is(.lobby, .live, .board) .desk:not(.taken, .chosen) {
   --fill: var(--available-fill);
   --stroke: var(--available-stroke);
-  --depth: #5c40d7;
-  --chair: #a18cff;
-  color: white;
+  --depth: var(--available-depth);
+  --chair: var(--available-chair);
+  color: var(--available-ink, white);
 }
-:is(.live, .board) .legend i:not(.taken, .chosen) {
+.lobby .desk:not(.taken, .chosen):enabled:hover {
+  --fill: #bba7fa;
+  --stroke: #7254cd;
+}
+:is(.lobby, .live, .board) .legend i:not(.taken, .chosen) {
   background: var(--available-fill);
   border-color: var(--available-stroke);
+}
+.lobby .legend .taken {
+  background: #eeedf5;
+  border-color: #cbcbdc;
 }
 .desk span.in-use {
   flex-direction: column;
