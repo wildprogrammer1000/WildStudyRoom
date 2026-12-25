@@ -90,7 +90,7 @@ export function SeatMap({
           )}
           <span>
             <i className="taken" />
-            이용 중 · 퇴실 예정 시각
+            이용 중
           </span>
         </div>
       </div>
