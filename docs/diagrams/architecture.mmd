@@ -1,0 +1,9 @@
+flowchart TD
+    User[이용자 · 관리자] <-->|HTTPS · WSS| Proxy[Nginx]
+    OBS[방송 화면 · OBS] <-->|HTTPS · WSS| Proxy
+    Proxy --> Web[Next.js App Router]
+    Proxy --> API[Node.js HTTP API]
+    Proxy <-->|실시간 구독| WS[WebSocket]
+    Web -->|공개 데이터 조회| API
+    API -->|변경 확정 후 알림| WS
+    API --> DB[(SQLite · WAL)]

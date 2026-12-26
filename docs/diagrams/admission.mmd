@@ -1,0 +1,10 @@
+flowchart TD
+    Home[홈 또는 방송 QR] --> Time[시간 먼저 선택]
+    Home --> Seat[좌석 먼저 선택]
+    Time --> Map[좌석 선택]
+    Seat --> Duration[이용 시간 선택]
+    Map --> Confirm[입실 확인]
+    Duration --> Confirm
+    Confirm -->|다른 사용자가 먼저 입실| Map
+    Confirm -->|입실 확정| Study[공부 · 휴식 · 연장]
+    Study -->|퇴실 또는 만료| Ticket[티켓 · 이용내역]

@@ -1,0 +1,7 @@
+erDiagram
+    users ||--o| guest_profiles : customizes
+    users ||--o{ linked_devices : connects
+    users ||--o{ receipts : visits
+    users ||--o{ inquiries : submits
+    receipts ||--o| study_statuses : displays
+    receipts ||--o{ cheers : receives

@@ -1,0 +1,198 @@
+{
+  "node": "v22.23.5",
+  "os": "darwin",
+  "arch": "arm64",
+  "clients": 24,
+  "warmup": 5,
+  "rounds": 30,
+  "boardMs": {
+    "p50": 13.64,
+    "p95": 35.458
+  },
+  "batchMs": {
+    "p50": 17.836,
+    "p95": 49.847
+  },
+  "samples": [
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 12.027,
+      "batchMs": 14.26
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 35.458,
+      "batchMs": 49.847
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 12.052,
+      "batchMs": 15.438
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 9.975,
+      "batchMs": 12.975
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 22.307,
+      "batchMs": 24.89
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 16.156,
+      "batchMs": 19.58
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 13.045,
+      "batchMs": 14.89
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 13.64,
+      "batchMs": 16.026
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 20.963,
+      "batchMs": 22.761
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 11.207,
+      "batchMs": 13.244
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 16.164,
+      "batchMs": 22.219
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 9.935,
+      "batchMs": 14.92
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 12.711,
+      "batchMs": 19.409
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 18.136,
+      "batchMs": 24.992
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 80.918,
+      "batchMs": 88.384
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 15.986,
+      "batchMs": 20.196
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 18.788,
+      "batchMs": 22.841
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 12.688,
+      "batchMs": 14.105
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 8.345,
+      "batchMs": 11.98
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 21.895,
+      "batchMs": 26.908
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 14.644,
+      "batchMs": 16.917
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 21.585,
+      "batchMs": 27.069
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 12.823,
+      "batchMs": 16.509
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 20.579,
+      "batchMs": 23.145
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 13.202,
+      "batchMs": 17.836
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 20.359,
+      "batchMs": 22.406
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 19.089,
+      "batchMs": 20.879
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 12.027,
+      "batchMs": 13.473
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 10.608,
+      "batchMs": 12.342
+    },
+    {
+      "success": 1,
+      "conflicts": 23,
+      "boardMs": 12.483,
+      "batchMs": 13.753
+    }
+  ]
+}
