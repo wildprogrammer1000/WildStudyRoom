@@ -2,6 +2,9 @@ name: Test, publish and deploy
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -60,8 +63,18 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.STUDY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
-            echo "Superseded by a newer commit."
+          # A docs-only push has no replacement run. Compare root entries so
+          # a README or diagram update cannot cancel an in-flight release.
+          release_tree() {
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" |
+              jq -ce 'select(.truncated == false) | [.tree[] |
+                select(.path != "README.md" and .path != "docs") |
+                [.path, .mode, .sha]]'
+          }
+          built=$(release_tree "$GITHUB_SHA")
+          current=$(release_tree main)
+          if [[ "$built" != "$current" ]]; then
+            echo "Superseded by newer non-documentation changes."
             exit 0
           fi
           umask 077

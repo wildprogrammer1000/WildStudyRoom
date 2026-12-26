@@ -20,6 +20,6 @@ COPY lib ./lib
 COPY package.json next.config.mjs ./
 USER node
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=4s --start-period=12s --retries=3 \
-  CMD ["node","-e","fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+HEALTHCHECK --interval=60s --timeout=5s --start-period=15s --start-interval=3s --retries=3 \
+  CMD ["wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
 CMD ["node","server/index.ts"]

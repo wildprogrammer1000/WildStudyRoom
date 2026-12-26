@@ -85,6 +85,10 @@ npm start
 
 서버 최초 구성 시 [배포 스크립트](../deploy/release.sh)는 `/usr/local/bin/wildstudyroom-release`에 root 소유로 설치합니다. 전용 공개키는 `restrict,command="/usr/local/bin/wildstudyroom-release"`로 제한하고, 개인키와 별도 검증한 호스트 키 행을 각각 Actions secrets `STUDY_DEPLOY_KEY`, `STUDY_KNOWN_HOSTS`에 등록합니다. 서버의 `~/wildstudyroom`에 Compose 파일과 현재 SHA를 적은 .env가 필요합니다. 인프라 설정 변경은 앱 이미지와 별도로 반영합니다.
 
+`README.md`와 `docs/`만 바뀐 main 푸시는 빌드와 배포를 시작하지 않습니다. 이미 진행 중인 코드 배포는 이후 문서 변경만으로 취소되지 않습니다. 경로를 바꿀 때는 워크플로의 `paths-ignore`와 `release_tree`를 함께 수정합니다. 수동 실행과 PR 검증에는 이 필터를 적용하지 않습니다.
+
+운영 컨테이너는 메모리 상한 320 MiB, 소프트 예약 128 MiB로 설정합니다. cgroup v2의 systemd 드라이버에서는 상위 슬라이스도 `sudo systemctl set-property system.slice MemoryLow=128M`으로 설정해야 메모리 압박 시 보호가 적용됩니다. 예약량만큼 메모리를 미리 점유하지 않으며, 메모리 부족에 따른 강제 종료를 완전히 막지는 못합니다. 상태 검사는 Node.js를 매번 실행하지 않고 Alpine의 wget으로 `/healthz`를 시작 중 3초, 정상 시 60초 간격으로 확인합니다.
+
 최초 실행 또는 수동 롤백:
 
 ```sh

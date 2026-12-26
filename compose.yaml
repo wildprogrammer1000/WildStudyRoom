@@ -14,10 +14,18 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    mem_limit: 384m
     logging:
       options:
         max-size: "8m"
         max-file: "3"
+    mem_limit: 320m
+    mem_reservation: 128m
+    healthcheck:
+      interval: 60s
+      start_period: 15s
+      start_interval: 3s
+      retries: 3
+      timeout: 5s
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
 volumes:
   records:
