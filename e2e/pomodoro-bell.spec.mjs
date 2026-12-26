@@ -24,6 +24,13 @@ test("the popup restores the bell after an automatic update, silently until the 
   await page.locator(".pom-start").click();
   await expect(page.locator(".pom-start")).toHaveText("일시정지");
 
+  await expect.poll(rings).toBe(2);
+  await page.locator(".pom-start").click();
+  await expect(page.locator(".pom-start")).toHaveText("이어하기");
+  await page.locator(".pom-start").click();
+  await expect(page.locator(".pom-start")).toHaveText("일시정지");
+  expect(await rings()).toBe(2);
+
   await page.route("**/api/version", route => route.fulfill({ json: { version: "new-release" } }));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByRole("dialog", { name: "업데이트 안내" })).toBeVisible();
@@ -69,7 +76,31 @@ function monitorBells() {
 }
 const heard = page => page.evaluate(() => window.heard);
 
-test("popup and read-only OBS ring once on skip and before a throttled clock can refresh", async ({
+test("the first start click unlocks a restored popup and rings once", async ({ playwright, baseURL }) => {
+  const browser = await playwright.chromium.launch({
+    args: ["--autoplay-policy=document-user-activation-required"],
+  });
+  try {
+    const page = await browser.newPage({ baseURL });
+    await page.addInitScript(monitorBells);
+    await page.addInitScript(() => localStorage.setItem("wild-studyroom:pomodoro:popup:bell", "on"));
+    await page.goto("/live/pomodoro");
+    const bell = page.getByRole("button", { name: "구간 전환 알림음" });
+    await expect(bell).toHaveAttribute("title", "화면을 누르면 알림음이 활성화돼요");
+    await page.mouse.move(30, 30);
+    const start = page.locator(".pom-start");
+    await start.click();
+    await expect.poll(() => heard(page)).toBe(1);
+    await page.getByRole("button", { name: "현재 구간 초기화" }).click();
+    await expect(start).toHaveText("시작");
+    await start.click();
+    await expect.poll(() => heard(page)).toBe(2);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("popup and OBS ring once each for skip, start and a background transition", async ({
   page, browser, baseURL,
 }) => {
   const obs = await browser.newPage();
@@ -107,14 +138,17 @@ test("popup and read-only OBS ring once on skip and before a throttled clock can
     await expect.poll(() => heard(page)).toBe(3);
     await expect.poll(() => heard(obs)).toBe(2);
 
+    // The start tone is separate from the first automatic transition.
+    await expect.poll(() => heard(page)).toBe(4);
+    await expect.poll(() => heard(obs)).toBe(3);
     for (const target of [page, obs]) {
       await expect(target.getByRole("timer")).toHaveAccessibleName(/집중/);
       await target.evaluate(() => window.dispatchEvent(new Event("online")));
       await expect(target.getByRole("timer")).toHaveAccessibleName(/휴식 시간/);
     }
     await page.waitForTimeout(350);
-    expect(await heard(page)).toBe(3);
-    expect(await heard(obs)).toBe(2);
+    expect(await heard(page)).toBe(4);
+    expect(await heard(obs)).toBe(3);
     await obs.reload();
     await expect(obs.getByRole("timer")).toHaveAccessibleName(/휴식 시간/);
     expect(await heard(obs)).toBe(0);
@@ -123,7 +157,7 @@ test("popup and read-only OBS ring once on skip and before a throttled clock can
   }
 });
 
-test("personal skip rings when enabled, pause cancels pending audio and mute suppresses skip", async ({ page }) => {
+test("personal start and skip respect mute, pause cancels pending audio", async ({ page }) => {
   await page.addInitScript(monitorBells);
   await page.goto("/pomodoro");
   const bell = page.getByRole("button", { name: "구간 전환 알림음" });
@@ -137,12 +171,13 @@ test("personal skip rings when enabled, pause cancels pending audio and mute sup
   await page.locator(".pom-start").click();
   await expect(page.locator(".pom-start")).toHaveText("이어하기");
   await page.waitForTimeout(1250);
-  expect(await heard(page)).toBe(1);
+  expect(await heard(page)).toBe(2);
   const skip = page.getByRole("button", { name: "다음 구간" });
   await skip.click();
-  await expect.poll(() => heard(page)).toBe(2);
+  await expect.poll(() => heard(page)).toBe(3);
   await bell.click();
   await skip.click();
+  await page.locator(".pom-start").click();
   await page.waitForTimeout(250);
-  expect(await heard(page)).toBe(2);
+  expect(await heard(page)).toBe(3);
 });

@@ -26,6 +26,11 @@ export function phaseDurationMs(state: TimerState) {
     : state.firstFocusSeconds * 1000;
 }
 
+// A fresh phase has a full budget. Resuming a paused phase is silent.
+export function isFreshStart(state: TimerState) {
+  return state.deadline === null && state.remainingMs === phaseDurationMs(state);
+}
+
 function validDurations(value: unknown): value is Durations {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const { focus, short } = value as Partial<Durations>;
@@ -122,6 +127,7 @@ export type TimerSnapshot = {
   source: string;
   revision: number;
   /** Only on the accepted command and its live broadcast, never on a read. */
+  started?: true;
   skipped?: true;
   now: number;
   state: TimerState;

@@ -559,7 +559,10 @@ test(
     assert.equal((await send({ action: "open" })).data.state.deadline, running.state.deadline);
     const read = await call(null, "GET", null, path);
     assert.equal(read.headers.get("set-cookie"), null);
-    assert.deepEqual(read.data, { ...running, now: read.data.now });
+    const { started, ...persisted } = running;
+    assert.equal(started, true);
+    assert.deepEqual(read.data, { ...persisted, now: read.data.now });
+    assert.equal((await lookup()).data.snapshot.started, undefined);
     const paused = await send({ ...start, revision: 1, action: "pause" });
     assert.equal(paused.data.state.deadline, null);
     assert.deepEqual(await feed(), paused.data);

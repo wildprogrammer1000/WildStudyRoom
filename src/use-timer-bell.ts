@@ -28,8 +28,9 @@ export function useTimerBell(
   const obs = view === "obs";
   const scheduled = useRef(new Map<number, ReturnType<typeof ring>>());
   const lastPlayed = useRef<number | undefined>(undefined);
-  const lastSkip = useRef<number | undefined>(undefined);
+  const lastCommandBell = useRef<number | undefined>(undefined);
   const audio = useRef<AudioContext | null>(null);
+  const pendingBellUntil = useRef(0);
   const [status, setStatus] = useState<"off" | "waiting" | "ready">("off");
 
   function enable(preview: boolean) {
@@ -37,7 +38,14 @@ export function useTimerBell(
     try {
       const context = new AudioContext();
       audio.current = context;
-      const update = () => setStatus(context.state === "running" ? "ready" : "waiting");
+      const update = () => {
+        const ready = context.state === "running";
+        setStatus(ready ? "ready" : "waiting");
+        if (ready && pendingBellUntil.current) {
+          if (Date.now() < pendingBellUntil.current) ring(context);
+          pendingBellUntil.current = 0;
+        }
+      };
       context.onstatechange = update;
       update();
       // The confirmation tone belongs to the user's click, never to a page reload.
@@ -52,6 +60,7 @@ export function useTimerBell(
     const context = audio.current;
     if (!context) return;
     scheduled.current.clear();
+    pendingBellUntil.current = 0;
     audio.current = null;
     context.onstatechange = null;
     void context.close().catch(() => {});
@@ -102,14 +111,20 @@ export function useTimerBell(
   }
 
   function ringNow() {
-    if (audio.current?.state === "running") ring(audio.current);
+    const context = audio.current;
+    if (!context) return;
+    // A restored popup's first click can start the timer before resume() finishes.
+    // Don't replay an old command if audio stays blocked until a later visit.
+    if (context.state === "running") ring(context);
+    else pendingBellUntil.current = Date.now() + 750;
   }
 
   // A control window receives both the HTTP response and the socket event.
   // Initial loads, reconnects and settings changes must stay silent.
   useEffect(() => {
-    if (!remote?.skipped || lastSkip.current === remote.revision) return;
-    lastSkip.current = remote.revision;
+    if (!remote?.started && !remote?.skipped) return;
+    if (lastCommandBell.current === remote.revision) return;
+    lastCommandBell.current = remote.revision;
     ringNow();
   }, [remote]);
 

@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   advance,
   createTimer,
+  isFreshStart,
   isTimerState,
   sourcePattern,
   updateTimer,
@@ -108,6 +109,7 @@ export function openTimers(db: DatabaseSync) {
     } else return invalid;
     if (!write.run(JSON.stringify(state), owner, source, revision).changes) return stale;
     const snapshot: TimerSnapshot = { source, now, revision: revision + 1, state };
+    if (action === "start" && isFreshStart(current.state)) snapshot.started = true;
     if (action === "skip") snapshot.skipped = true;
     return { snapshot };
   }

@@ -18,6 +18,7 @@ import {
   advance,
   createTimer,
   DEFAULT_DURATIONS,
+  isFreshStart,
   phaseDurationMs,
   remaining,
   updateTimer,
@@ -258,7 +259,7 @@ export function Pomodoro({
     if (live) void live.send({ action: command });
     else {
       change({ ...saved, state: updateTimer(state, command, Date.now()) });
-      if (command === "skip") ringNow();
+      if (command === "skip" || (command === "start" && isFreshStart(state))) ringNow();
     }
   };
   const left = remaining(state, now);
@@ -266,7 +267,7 @@ export function Pomodoro({
   const next = state.phase === "focus" ? "short" : "focus";
   const running = state.deadline !== null;
   const durationMs = phaseDurationMs(state);
-  const paused = !running && state.remainingMs < durationMs;
+  const paused = !running && !isFreshStart(state);
   const phase = (personal ? personalPhases : livePhases)[state.phase];
   const round = state.phase === "short" && state.completed > 0 ? ((state.completed - 1) % 4) + 1 : state.completed % 4;
   const started =
